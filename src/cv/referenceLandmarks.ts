@@ -20,9 +20,9 @@ import type {
  */
 export const REFERENCE_PLATE_BOUNDS: BoundingBoxNorm = {
   x: 0.402,
-  y: 0.600,
+  y: 0.610,
   w: 0.190,
-  h: 0.142,
+  h: 0.136,
 };
 
 /**

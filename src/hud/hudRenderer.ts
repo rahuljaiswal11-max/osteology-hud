@@ -177,7 +177,13 @@ export function renderHudOverlay(
     drawCornerBrackets(ctx, rx, ry, rw, rh, bLen, activeColor, 2.0);
 
     ctx.font = tinyFont;
-    const tag = isHold ? 'ROI · GRACE HOLD' : 'ROI · MAXILLOFACIAL';
+    const tag = isHold
+      ? rw < 175
+        ? 'HOLD'
+        : 'ROI · GRACE HOLD'
+      : rw < 175
+        ? 'ROI'
+        : 'ROI · MAXILLOFACIAL';
     drawLabel(ctx, tag, rx + 2, Math.max(14, ry - 6), colors.text, 'left');
     drawLabel(
       ctx,
@@ -255,14 +261,14 @@ export function renderHudOverlay(
       const widthMm = Math.round(rw / pxPerMm);
       drawLabel(ctx, `SPAN ≈ ${widthMm} MM PROXY`, rx + rw * 0.5, by + 16, colors.text, 'center');
     } else if (lx > 28) {
-      // Compact horizontal readout aligned beside ruler
+      // Compact horizontal readout aligned bottom-left to clear MENTON on the right
       const widthMm = Math.round(rw / pxPerMm);
-      drawLabel(ctx, `W≈${widthMm}MM`, rx + rw - 2, Math.min(height - 8, ry + rh + 12), colors.text, 'right');
+      drawLabel(ctx, `W≈${widthMm}MM`, rx + 2, Math.min(height - 8, ry + rh + 12), colors.text, 'left');
     }
 
-    // Left ruler unit header
+    // Left ruler unit header with crisp vertical clearance above the 0 tick label
     if (lx > 28) {
-      drawLabel(ctx, 'MM*', lx - 11, ry - 4, colors.soft, 'right');
+      drawLabel(ctx, 'MM*', lx - 11, ry - 10, colors.soft, 'right');
     }
     ctx.restore();
   }
@@ -386,7 +392,7 @@ export function renderHudOverlay(
       drawNode(gR[0], gR[1], 'GON-R', 20, 6, 'left');
     }
     drawNode(noseTipX, noseTipY, 'PRN', 22, -2, 'left');
-    drawNode(chinX, chinY, 'MENTON', 22, 4, 'left');
+    drawNode(chinX, chinY, 'MENTON', 24, -3, 'left');
 
     ctx.restore();
   }
