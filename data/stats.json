@@ -1,0 +1,93 @@
+{
+  "repo": "osteology-hud",
+  "total_files": 35,
+  "total_lines": 8133,
+  "total_bytes": 276034,
+  "languages": [
+    {
+      "name": "TypeScript",
+      "bytes": 257164,
+      "files": 28,
+      "lines": 7443,
+      "pct": 93.16
+    },
+    {
+      "name": "Python",
+      "bytes": 10148,
+      "files": 2,
+      "lines": 306,
+      "pct": 3.68
+    },
+    {
+      "name": "CSS",
+      "bytes": 4883,
+      "files": 2,
+      "lines": 277,
+      "pct": 1.77
+    },
+    {
+      "name": "JavaScript",
+      "bytes": 2436,
+      "files": 2,
+      "lines": 79,
+      "pct": 0.88
+    },
+    {
+      "name": "HTML",
+      "bytes": 1403,
+      "files": 1,
+      "lines": 28,
+      "pct": 0.51
+    }
+  ],
+  "modules": [
+    {
+      "name": "src/components",
+      "files": 7,
+      "lines": 2774,
+      "bytes": 106614
+    },
+    {
+      "name": "src/cv",
+      "files": 9,
+      "lines": 1686,
+      "bytes": 53072
+    },
+    {
+      "name": "src/ar",
+      "files": 5,
+      "lines": 1346,
+      "bytes": 46418
+    },
+    {
+      "name": "src/hud",
+      "files": 3,
+      "lines": 1061,
+      "bytes": 32242
+    },
+    {
+      "name": "src/store",
+      "files": 1,
+      "lines": 445,
+      "bytes": 14735
+    },
+    {
+      "name": "src",
+      "files": 4,
+      "lines": 391,
+      "bytes": 8609
+    },
+    {
+      "name": "cv_service",
+      "files": 2,
+      "lines": 306,
+      "bytes": 10148
+    },
+    {
+      "name": "root-config",
+      "files": 4,
+      "lines": 124,
+      "bytes": 4196
+    }
+  ]
+}

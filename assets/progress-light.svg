@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 280" width="100%" role="img" aria-label="Osteology HUD Codebase Telemetry">
+  <defs>
+    <clipPath id="sc-light"><rect x="40" y="82" width="620" height="12" rx="6"/></clipPath>
+    <linearGradient id="cg-light" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="100%" stop-color="#FFFFFF"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="1184" height="264" rx="16" fill="url(#cg-light)" stroke="#CBD5E1" stroke-width="1.2"/>
+  <line x1="692" y1="30" x2="692" y2="250" stroke="#CBD5E1" stroke-width="1" stroke-dasharray="3 5"/>
+
+  <text x="40" y="46" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="1.8" fill="#0284C7">01 // SOURCE LANGUAGE BREAKDOWN</text>
+  <text x="660" y="46" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#64748B">276.0 KB</text>
+  <text x="40" y="66" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="13" fill="#475569">35 source files · 8,133 total lines across src/ and cv_service/</text>
+  <rect x="40" y="82" width="620" height="12" rx="6" fill="#E2E8F0"/>
+  <g clip-path="url(#sc-light)"><rect x="40.0" y="82" width="577.6" height="12" fill="#0891B2"/><rect x="617.6" y="82" width="22.8" height="12" fill="#0284C7"/><rect x="640.4" y="82" width="11.0" height="12" fill="#4F46E5"/><rect x="651.4" y="82" width="5.5" height="12" fill="#D97706"/><rect x="656.8" y="82" width="3.2" height="12" fill="#E11D48"/></g>
+  
+    <g transform="translate(40, 122)">
+      <circle cx="5" cy="5" r="4" fill="#0891B2"/>
+      <text x="18" y="9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#0F172A">TypeScript</text>
+      <rect x="128" y="1" width="330" height="8" rx="4" fill="#E2E8F0"/>
+      <rect x="128" y="1" width="307.4" height="8" rx="4" fill="#0891B2">
+        <animate attributeName="width" from="0" to="307.4" dur="0.85s" begin="0.00s" fill="freeze"/>
+      </rect>
+      <text x="620" y="9" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="#475569">93.2% · 7,443 LOC</text>
+    </g>
+    <g transform="translate(40, 150)">
+      <circle cx="5" cy="5" r="4" fill="#0284C7"/>
+      <text x="18" y="9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#0F172A">Python</text>
+      <rect x="128" y="1" width="330" height="8" rx="4" fill="#E2E8F0"/>
+      <rect x="128" y="1" width="12.1" height="8" rx="4" fill="#0284C7">
+        <animate attributeName="width" from="0" to="12.1" dur="0.85s" begin="0.08s" fill="freeze"/>
+      </rect>
+      <text x="620" y="9" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="#475569">3.7% · 306 LOC</text>
+    </g>
+    <g transform="translate(40, 178)">
+      <circle cx="5" cy="5" r="4" fill="#4F46E5"/>
+      <text x="18" y="9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#0F172A">CSS</text>
+      <rect x="128" y="1" width="330" height="8" rx="4" fill="#E2E8F0"/>
+      <rect x="128" y="1" width="5.8" height="8" rx="4" fill="#4F46E5">
+        <animate attributeName="width" from="0" to="5.8" dur="0.85s" begin="0.16s" fill="freeze"/>
+      </rect>
+      <text x="620" y="9" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="#475569">1.8% · 277 LOC</text>
+    </g>
+    <g transform="translate(40, 206)">
+      <circle cx="5" cy="5" r="4" fill="#D97706"/>
+      <text x="18" y="9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#0F172A">JavaScript</text>
+      <rect x="128" y="1" width="330" height="8" rx="4" fill="#E2E8F0"/>
+      <rect x="128" y="1" width="4.0" height="8" rx="4" fill="#D97706">
+        <animate attributeName="width" from="0" to="4.0" dur="0.85s" begin="0.24s" fill="freeze"/>
+      </rect>
+      <text x="620" y="9" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="#475569">0.9% · 79 LOC</text>
+    </g>
+    <g transform="translate(40, 234)">
+      <circle cx="5" cy="5" r="4" fill="#E11D48"/>
+      <text x="18" y="9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#0F172A">HTML</text>
+      <rect x="128" y="1" width="330" height="8" rx="4" fill="#E2E8F0"/>
+      <rect x="128" y="1" width="4.0" height="8" rx="4" fill="#E11D48">
+        <animate attributeName="width" from="0" to="4.0" dur="0.85s" begin="0.32s" fill="freeze"/>
+      </rect>
+      <text x="620" y="9" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="#475569">0.5% · 28 LOC</text>
+    </g>
+
+  <text x="724" y="46" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="1.8" fill="#4F46E5">02 // MODULE DISTRIBUTION</text>
+  <text x="1158" y="46" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#64748B">TOP 4</text>
+  <text x="724" y="66" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="13" fill="#475569">Measured directly from repository source files</text>
+  
+    <g transform="translate(724, 96)">
+      <text x="0" y="10" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#0F172A">src/components</text>
+      <text x="434" y="10" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#64748B">7 files · 2,774 LOC</text>
+      <rect x="0" y="18" width="434" height="6" rx="3" fill="#E2E8F0"/>
+      <rect x="0" y="18" width="434.0" height="6" rx="3" fill="#0891B2" opacity="0.9"/>
+    </g>
+    <g transform="translate(724, 138)">
+      <text x="0" y="10" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#0F172A">src/cv</text>
+      <text x="434" y="10" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#64748B">9 files · 1,686 LOC</text>
+      <rect x="0" y="18" width="434" height="6" rx="3" fill="#E2E8F0"/>
+      <rect x="0" y="18" width="263.8" height="6" rx="3" fill="#0284C7" opacity="0.9"/>
+    </g>
+    <g transform="translate(724, 180)">
+      <text x="0" y="10" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#0F172A">src/ar</text>
+      <text x="434" y="10" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#64748B">5 files · 1,346 LOC</text>
+      <rect x="0" y="18" width="434" height="6" rx="3" fill="#E2E8F0"/>
+      <rect x="0" y="18" width="210.6" height="6" rx="3" fill="#4F46E5" opacity="0.9"/>
+    </g>
+    <g transform="translate(724, 222)">
+      <text x="0" y="10" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#0F172A">src/hud</text>
+      <text x="434" y="10" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#64748B">3 files · 1,061 LOC</text>
+      <rect x="0" y="18" width="434" height="6" rx="3" fill="#E2E8F0"/>
+      <rect x="0" y="18" width="166.0" height="6" rx="3" fill="#059669" opacity="0.9"/>
+    </g>
+</svg>
