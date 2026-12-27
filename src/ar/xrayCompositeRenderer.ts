@@ -68,9 +68,10 @@ export class XRayCompositeRenderer {
     this.skullFull.onload = () => { this.loaded.full = true; };
     this.skullUpper.onload = () => { this.loaded.upper = true; };
     this.mandibleLower.onload = () => { this.loaded.lower = true; };
-    this.skullFull.src = '/assets/xray_skull_full.jpg';
-    this.skullUpper.src = '/assets/xray_skull_upper.jpg';
-    this.mandibleLower.src = '/assets/xray_mandible_lower.jpg';
+    const base = import.meta.env.BASE_URL;
+    this.skullFull.src = `${base}assets/xray_skull_full.jpg`;
+    this.skullUpper.src = `${base}assets/xray_skull_upper.jpg`;
+    this.mandibleLower.src = `${base}assets/xray_mandible_lower.jpg`;
   }
 
   get isReady(): boolean {

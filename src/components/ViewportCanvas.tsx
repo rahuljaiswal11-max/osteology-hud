@@ -35,7 +35,7 @@ interface ViewportCanvasProps {
   onTriggerUpload: () => void;
 }
 
-const REFERENCE_IMAGE_URL = '/assets/lab_sensor_subject.jpg';
+const REFERENCE_IMAGE_URL = `${import.meta.env.BASE_URL}assets/lab_sensor_subject.jpg`;
 
 type DragMode = 'move' | 'nw' | 'ne' | 'sw' | 'se' | 'draw';
 interface DragState {
