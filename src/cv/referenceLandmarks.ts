@@ -218,6 +218,34 @@ export function buildSyntheticTrackingFrame(
     latencyMs: source === 'synthetic_demo' ? 3.8 : 6.1,
     jawOpenRatio,
     hands: [],
+    bodyPose: {
+      score: 0.88,
+      visibility: Array.from({ length: 33 }, () => 0.85),
+      landmarks: buildReferenceBodyPose(pose),
+    },
+    detectedParts: ['SKULL', 'TORSO (DEMO)'],
     occlusionReason,
   };
+}
+
+/**
+ * Calibrated reference torso/shoulder landmarks aligned to public/assets/lab_sensor_subject.jpg
+ * for Demo & Replay verification of the ribcage/clavicle/sternum X-ray engine.
+ */
+function buildReferenceBodyPose(pose: HeadPose): Landmark3D[] {
+  const lms: Landmark3D[] = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, z: 0 }));
+  const dx = pose.tx * 0.15;
+  const dy = pose.ty * 0.1;
+  // Shoulders (#11 left subject / viewer right, #12 right subject / viewer left)
+  lms[11] = { x: 0.77 + dx, y: 0.655 + dy, z: 0 };
+  lms[12] = { x: 0.22 + dx, y: 0.655 + dy, z: 0 };
+  // Elbows & wrists extending down arms
+  lms[13] = { x: 0.86 + dx, y: 0.90 + dy, z: 0 };
+  lms[14] = { x: 0.12 + dx, y: 0.90 + dy, z: 0 };
+  lms[15] = { x: 0.84 + dx, y: 1.05 + dy, z: 0 };
+  lms[16] = { x: 0.14 + dx, y: 1.05 + dy, z: 0 };
+  // Hips below frame bottom for natural ribcage taper
+  lms[23] = { x: 0.66 + dx, y: 1.09 + dy, z: 0 };
+  lms[24] = { x: 0.33 + dx, y: 1.09 + dy, z: 0 };
+  return lms;
 }

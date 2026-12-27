@@ -253,6 +253,8 @@ export class FaceTrackerService {
       latencyMs: Number((performance.now() - startedPerf).toFixed(2)),
       jawOpenRatio,
       hands: [],
+      bodyPose: null,
+      detectedParts: ['SKULL'],
     };
 
     this.lastGoodFrame = frame;
@@ -303,6 +305,8 @@ export class FaceTrackerService {
       latencyMs,
       jawOpenRatio: 0,
       hands: [],
+      bodyPose: null,
+      detectedParts: [],
       occlusionReason: reason,
     };
   }

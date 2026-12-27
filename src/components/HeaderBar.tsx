@@ -1,5 +1,4 @@
 import {
-  Camera,
   CircleDot,
   Download,
   Film,
@@ -8,7 +7,6 @@ import {
   SlidersHorizontal,
   Square,
 } from 'lucide-react';
-import type { AppMode, ViewportAspect } from '../cv/types';
 import { useHudStore } from '../store/useHudStore';
 
 interface HeaderBarProps {
@@ -16,30 +14,24 @@ interface HeaderBarProps {
   onToggleRecord: () => void;
 }
 
-const MODES: { id: AppMode; label: string; icon: typeof Camera }[] = [
-  { id: 'live', label: 'Live Cam', icon: Camera },
-  { id: 'replay', label: 'Replay', icon: Film },
-  { id: 'demo', label: 'Demo', icon: FlaskConical },
-];
-
-const ASPECTS: { id: ViewportAspect; label: string }[] = [
-  { id: 'lab', label: 'Auto' },
-  { id: 'plate', label: '3:4' },
-  { id: 'portrait', label: '9:16' },
-];
-
 export function HeaderBar({ onSnapshot, onToggleRecord }: HeaderBarProps) {
   const mode = useHudStore((s) => s.mode);
   const setMode = useHudStore((s) => s.setMode);
-  const aspect = useHudStore((s) => s.aspect);
-  const setAspect = useHudStore((s) => s.setAspect);
   const drawerOpen = useHudStore((s) => s.drawerOpen);
   const setDrawerOpen = useHudStore((s) => s.setDrawerOpen);
   const isRecording = useHudStore((s) => s.isRecording);
   const recordDurationSec = useHudStore((s) => s.recordDurationSec);
+  const cameraResolution = useHudStore((s) => s.cameraResolution);
+  const handTrackingEnabled = useHudStore((s) => s.handTrackingEnabled);
+  const gestureState = useHudStore((s) => s.gestureState);
   const latestFrame = useHudStore((s) => s.latestFrame);
+  const fps = useHudStore((s) => s.fps);
+  const windows = useHudStore((s) => s.windows);
+  const selectionLocked = useHudStore((s) => s.selectionLocked);
 
   const isSynthetic = latestFrame?.isSynthetic ?? mode !== 'live';
+  const primaryWin = windows[0];
+  const confPct = latestFrame ? Math.round(latestFrame.confidence * 100) : 0;
 
   const formatDuration = (sec: number) => {
     const m = Math.floor(sec / 60);
@@ -47,100 +39,124 @@ export function HeaderBar({ onSnapshot, onToggleRecord }: HeaderBarProps) {
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   };
 
+  const chip =
+    'flex items-center gap-1 rounded-[3px] border border-white/10 bg-black/55 px-1.5 py-0.5 font-mono-lab text-[8.5px] uppercase whitespace-nowrap';
+
   return (
-    <header className="flex h-11 shrink-0 items-center justify-between border-b border-white/10 bg-[#080a0d]/95 px-3 backdrop-blur-md">
-      {/* Brand mark */}
-      <div className="flex items-center gap-2 min-w-0">
-        <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-white/30 bg-white/10">
-          <Scan className="h-3.5 w-3.5 text-white" />
+    <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-center justify-between gap-2 px-2.5 py-2">
+      {/* Left: Brand + Honesty Disclaimer + Live Status Telemetry Strip */}
+      <div className="pointer-events-auto flex min-w-0 flex-wrap items-center gap-1.5">
+        <div className="flex items-center gap-1.5 rounded-md border border-[#5ee7f0]/30 bg-[#070c11]/85 px-2 py-1 backdrop-blur-md">
+          <Scan className="h-3.5 w-3.5 text-[#5ee7f0]" />
+          <span className="text-[11px] font-semibold tracking-wide text-white">
+            Virtual X-Ray
+          </span>
         </div>
-        <div className="min-w-0 leading-tight">
-          <h1 className="truncate text-[12.5px] font-semibold tracking-wide text-white">
-            Osteology HUD
-          </h1>
-          <p className="font-mono-lab truncate text-[8.5px] uppercase tracking-[0.14em] text-[#7a8694]">
-            RGB X-Ray Window · Non-Diagnostic
-          </p>
+
+        {/* Camera Status */}
+        <div className={`${chip} backdrop-blur-md`} id="status-camera">
+          <span className="text-[#7890a2]">CAM</span>
+          <span className={mode === 'live' ? 'text-[#3dd68c]' : 'text-[#f5b942]'}>
+            {mode === 'live' ? `LIVE ${cameraResolution}` : mode.toUpperCase()}
+          </span>
+        </div>
+
+        {/* Hand Tracking & Gesture Status */}
+        <div className={`${chip} hidden sm:flex backdrop-blur-md`} id="status-hands">
+          <span className="text-[#7890a2]">HANDS</span>
+          <span className={gestureState.handDetected ? 'text-[#5ee7f0]' : 'text-[#9aaab8]'}>
+            {!handTrackingEnabled
+              ? 'OFF'
+              : gestureState.handDetected
+                ? gestureState.active.toUpperCase().replace('_', ' ')
+                : 'READY'}
+          </span>
+        </div>
+
+        {/* Body Detection Status */}
+        <div className={`${chip} hidden md:flex backdrop-blur-md`} id="status-body">
+          <span className="text-[#7890a2]">BODY</span>
+          <span className="text-[#e2f5ff]">
+            {latestFrame?.detectedParts?.length ? latestFrame.detectedParts.join('+') : 'SCAN'}
+          </span>
+        </div>
+
+        {/* Selected Area */}
+        <div className={`${chip} hidden lg:flex backdrop-blur-md`} id="status-area">
+          <span className="text-[#7890a2]">AREA</span>
+          <span className={selectionLocked ? 'text-[#f5b942]' : 'text-[#c9dce8]'}>
+            {primaryWin
+              ? `${Math.round(primaryWin.w * 100)}×${Math.round(primaryWin.h * 100)}%${selectionLocked ? ' 🔒' : ''}`
+              : 'NONE'}
+          </span>
+        </div>
+
+        {/* FPS & Confidence */}
+        <div className={`${chip} backdrop-blur-md`} id="status-fps">
+          <span className="text-[#5ee7f0]">{Math.round(fps)} FPS</span>
+          <span className="text-white/25">|</span>
+          <span className="text-[#7890a2]">CONF</span>
+          <span className="text-white">{confPct}%</span>
+        </div>
+
+        {/* Explicit Non-Diagnostic Honesty Badge */}
+        <div
+          id="telemetry-honesty-badge"
+          className={`hidden xl:flex items-center rounded-[3px] border px-1.5 py-0.5 font-mono-lab text-[8px] uppercase tracking-[0.08em] backdrop-blur-md ${
+            isSynthetic
+              ? 'border-[#f5b942]/55 bg-[#181207]/90 text-[#f5b942]'
+              : 'border-[#5ee7f0]/40 bg-[#071620]/90 text-[#8ef2fa]'
+          }`}
+        >
+          {isSynthetic ? 'AI Sim / Demo · Not Medical X-Ray' : 'AI Simulation · Not Medical X-Ray'}
         </div>
       </div>
 
-      {/* Mode Switcher */}
-      <nav
-        aria-label="Capture mode"
-        className="flex items-center rounded-md border border-white/12 bg-black/50 p-0.5"
-      >
-        {MODES.map(({ id, label, icon: Icon }) => {
-          const active = mode === id;
-          return (
-            <button
-              key={id}
-              id={`mode-btn-${id}`}
-              type="button"
-              onClick={() => setMode(id)}
-              className={`flex items-center gap-1.5 rounded-[4px] px-2.5 py-1 text-[10.5px] font-medium transition-colors cursor-pointer ${
-                active
-                  ? 'bg-white text-[#080a0d]'
-                  : 'text-[#9aa6b2] hover:text-white'
-              }`}
-            >
-              <Icon className="h-3 w-3" />
-              <span className="hidden sm:inline">{label}</span>
-            </button>
-          );
-        })}
-      </nav>
-
-      {/* Right utilities */}
-      <div className="flex items-center gap-1.5">
-        <div
-          id="telemetry-honesty-badge"
-          className={`hidden lg:flex items-center rounded-[3px] border px-2 py-0.5 font-mono-lab text-[8.5px] uppercase tracking-[0.1em] ${
-            isSynthetic
-              ? 'border-[#f5b942]/45 bg-[#f5b942]/10 text-[#f5b942]'
-              : 'border-[#3dd68c]/40 bg-[#3dd68c]/10 text-[#3dd68c]'
+      {/* Right: Compact Mode/Capture/Settings */}
+      <div className="pointer-events-auto flex shrink-0 items-center gap-1 rounded-md border border-white/12 bg-[#070c11]/85 p-1 backdrop-blur-md">
+        <button
+          id="mode-btn-replay"
+          type="button"
+          onClick={() => setMode(mode === 'replay' ? 'demo' : 'replay')}
+          title="Dataset / Video Replay Mode"
+          className={`flex items-center gap-1 rounded px-1.5 py-1 font-mono-lab text-[9.5px] cursor-pointer ${
+            mode === 'replay' ? 'bg-[#5ee7f0]/20 text-[#8ef2fa]' : 'text-[#9aaab8] hover:text-white'
           }`}
         >
-          {isSynthetic ? 'Unverified / Demo' : 'Live RGB CV'}
-        </div>
+          <Film className="h-3 w-3" />
+          <span className="hidden sm:inline">Replay</span>
+        </button>
 
-        <div className="hidden md:flex items-center rounded border border-white/12 bg-black/50 p-0.5 font-mono-lab text-[9.5px]">
-          {ASPECTS.map((a) => (
-            <button
-              key={a.id}
-              id={`aspect-btn-${a.id}`}
-              type="button"
-              onClick={() => setAspect(a.id)}
-              className={`rounded-[2px] px-1.5 py-0.5 transition-colors cursor-pointer ${
-                aspect === a.id
-                  ? 'bg-white/20 text-white'
-                  : 'text-[#7a8694] hover:text-white'
-              }`}
-            >
-              {a.label}
-            </button>
-          ))}
-        </div>
+        <button
+          id="mode-btn-demo"
+          type="button"
+          onClick={() => setMode('demo')}
+          title="Sensor-Plate Demo Mode"
+          className={`flex items-center gap-1 rounded px-1.5 py-1 font-mono-lab text-[9.5px] cursor-pointer ${
+            mode === 'demo' ? 'bg-white/18 text-white' : 'text-[#9aaab8] hover:text-white'
+          }`}
+        >
+          <FlaskConical className="h-3 w-3" />
+          <span className="hidden sm:inline">Demo</span>
+        </button>
 
         <button
           id="btn-snapshot"
           type="button"
           onClick={onSnapshot}
-          title="Export PNG snapshot"
-          className="flex items-center gap-1 rounded-[4px] border border-white/15 bg-[#12151a] px-2 py-1 font-mono-lab text-[10px] text-[#d6dee6] hover:border-white/40 hover:text-white cursor-pointer"
+          title="Export PNG Snapshot"
+          className="flex items-center rounded px-1.5 py-1 text-[#c2d2de] hover:text-white cursor-pointer"
         >
           <Download className="h-3 w-3" />
-          <span className="hidden xl:inline">PNG</span>
         </button>
 
         <button
           id="btn-record-hud"
           type="button"
           onClick={onToggleRecord}
-          title="Record composited HUD capture (WebM)"
-          className={`flex items-center gap-1 rounded-[4px] border px-2 py-1 font-mono-lab text-[10px] cursor-pointer ${
-            isRecording
-              ? 'border-[#f06565]/60 bg-[#f06565]/15 text-[#f06565]'
-              : 'border-white/15 bg-[#12151a] text-[#d6dee6] hover:border-white/40 hover:text-white'
+          title="Record HUD Video (WebM)"
+          className={`flex items-center gap-1 rounded px-1.5 py-1 font-mono-lab text-[9px] cursor-pointer ${
+            isRecording ? 'bg-[#f06565]/20 text-[#f06565]' : 'text-[#c2d2de] hover:text-white'
           }`}
         >
           {isRecording ? (
@@ -149,10 +165,7 @@ export function HeaderBar({ onSnapshot, onToggleRecord }: HeaderBarProps) {
               <span>{formatDuration(recordDurationSec)}</span>
             </>
           ) : (
-            <>
-              <CircleDot className="h-3 w-3" />
-              <span className="hidden xl:inline">REC</span>
-            </>
+            <CircleDot className="h-3 w-3" />
           )}
         </button>
 
@@ -160,15 +173,12 @@ export function HeaderBar({ onSnapshot, onToggleRecord }: HeaderBarProps) {
           id="btn-toggle-drawer"
           type="button"
           onClick={() => setDrawerOpen(!drawerOpen)}
-          title="Toggle inspector controls"
-          className={`flex items-center gap-1 rounded-[4px] border px-2 py-1 font-mono-lab text-[10px] cursor-pointer ${
-            drawerOpen
-              ? 'border-white/50 bg-white/15 text-white'
-              : 'border-white/15 bg-[#12151a] text-[#b4c0cc] hover:text-white'
+          title="Advanced Optics, Calibration & Export"
+          className={`flex items-center gap-1 rounded px-1.5 py-1 font-mono-lab text-[9.5px] cursor-pointer ${
+            drawerOpen ? 'bg-[#5ee7f0]/20 text-[#8ef2fa]' : 'text-[#9aaab8] hover:text-white'
           }`}
         >
           <SlidersHorizontal className="h-3 w-3" />
-          <span className="hidden sm:inline">Controls</span>
         </button>
       </div>
     </header>

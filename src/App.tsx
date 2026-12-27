@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { BottomToolbar } from './components/BottomToolbar';
+import { BottomDashboard } from './components/BottomDashboard';
 import { CalibrationModal } from './components/CalibrationModal';
 import { ControlDrawer } from './components/ControlDrawer';
 import { HeaderBar } from './components/HeaderBar';
@@ -53,29 +53,36 @@ export default function App() {
   );
 
   return (
-    <div className="flex h-dvh w-screen flex-col overflow-hidden bg-[#050608] text-[#f2f5f8]">
+    <div className="relative h-dvh w-screen overflow-hidden bg-[#040609] text-[#f2f6fa]">
+      {/* Full-screen immersive camera & X-ray canvas */}
+      <ViewportCanvas
+        ref={viewportRef}
+        dataset={dataset}
+        onRefreshDevices={refreshDevices}
+        onTriggerUpload={() => uploadInputRef.current?.click()}
+      />
+
+      {/* Minimal top floating status strip */}
       <HeaderBar
         onSnapshot={() => viewportRef.current?.exportSnapshotPng()}
         onToggleRecord={() => viewportRef.current?.toggleRecording()}
       />
 
-      <main className="flex min-h-0 flex-1 overflow-hidden">
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-          <ViewportCanvas
-            ref={viewportRef}
-            dataset={dataset}
-            onRefreshDevices={refreshDevices}
-            onTriggerUpload={() => uploadInputRef.current?.click()}
-          />
-          {mode === 'replay' && <ReplayTimeline dataset={dataset} />}
-          <BottomToolbar />
+      {/* Replay timeline floating above bottom dock when in Replay mode */}
+      {mode === 'replay' && (
+        <div className="fixed inset-x-3 bottom-16 z-30 mx-auto max-w-4xl overflow-hidden rounded-lg border border-[#5ee7f0]/25 bg-[#070c11]/90 shadow-xl backdrop-blur-md">
+          <ReplayTimeline dataset={dataset} />
         </div>
+      )}
 
-        <ControlDrawer
-          onRequestFileUpload={handleFileUpload}
-          onRefreshDevices={refreshDevices}
-        />
-      </main>
+      {/* Compact minimal floating bottom dashboard */}
+      <BottomDashboard />
+
+      {/* Optional floating settings/optics drawer */}
+      <ControlDrawer
+        onRequestFileUpload={handleFileUpload}
+        onRefreshDevices={refreshDevices}
+      />
 
       <CalibrationModal />
 

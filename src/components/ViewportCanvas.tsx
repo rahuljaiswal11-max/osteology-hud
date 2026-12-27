@@ -1,4 +1,4 @@
-import { CameraOff, FlaskConical, Upload } from 'lucide-react';
+import { CameraOff, FlaskConical, Loader2, Upload } from 'lucide-react';
 import {
   forwardRef,
   useCallback,
@@ -10,11 +10,19 @@ import {
 import { OsteologyScene } from '../ar/OsteologyScene';
 import { XRayCompositeRenderer } from '../ar/xrayCompositeRenderer';
 import { FaceTrackerService } from '../cv/faceTracker';
+import { GestureController } from '../cv/gestureController';
 import { HandTrackerService } from '../cv/handTracker';
+import { PoseTrackerService } from '../cv/poseTracker';
 import { buildSyntheticTrackingFrame } from '../cv/referenceLandmarks';
-import type { ReplayDatasetFrame, TrackingFrame, XRayWindow } from '../cv/types';
+import type {
+  BoundingBoxNorm,
+  GestureState,
+  ReplayDatasetFrame,
+  TrackingFrame,
+  XRayWindow,
+} from '../cv/types';
 import { renderXRayHud } from '../hud/xrayWindowHud';
-import { useHudStore } from '../store/useHudStore';
+import { DEFAULT_GESTURE, useHudStore } from '../store/useHudStore';
 
 export interface ViewportHandle {
   exportSnapshotPng: () => void;
@@ -29,13 +37,14 @@ interface ViewportCanvasProps {
 
 const REFERENCE_IMAGE_URL = '/assets/lab_sensor_subject.jpg';
 
-type DragMode = 'move' | 'nw' | 'ne' | 'sw' | 'se';
+type DragMode = 'move' | 'nw' | 'ne' | 'sw' | 'se' | 'draw';
 interface DragState {
-  windowId: string;
+  windowId: string | null;
   mode: DragMode;
   startX: number;
   startY: number;
-  orig: XRayWindow;
+  orig: XRayWindow | null;
+  byHand: boolean;
 }
 
 export const ViewportCanvas = forwardRef<ViewportHandle, ViewportCanvasProps>(
@@ -51,12 +60,24 @@ export const ViewportCanvas = forwardRef<ViewportHandle, ViewportCanvasProps>(
 
     const sceneRef = useRef<OsteologyScene | null>(null);
     const xrayRef = useRef<XRayCompositeRenderer | null>(null);
-    const trackerRef = useRef<FaceTrackerService | null>(null);
+    const faceTrackerRef = useRef<FaceTrackerService | null>(null);
     const handTrackerRef = useRef<HandTrackerService | null>(null);
+    const poseTrackerRef = useRef<PoseTrackerService | null>(null);
+    const gestureCtrlRef = useRef<GestureController | null>(null);
+
     const streamRef = useRef<MediaStream | null>(null);
     const mediaRecorderRef = useRef<MediaRecorder | null>(null);
     const recordedChunksRef = useRef<Blob[]>([]);
     const dragRef = useRef<DragState | null>(null);
+    const pendingDrawRef = useRef<BoundingBoxNorm | null>(null);
+
+    // Gesture interaction state refs (zero React re-renders per frame!)
+    const prevPinchingRef = useRef(false);
+    const lastButtonClickMsRef = useRef(0);
+    const prevTwoFingerSpreadRef = useRef<number | null>(null);
+    const prevPalmLockMsRef = useRef(0);
+    const latestGestureLocalRef = useRef<GestureState>({ ...DEFAULT_GESTURE });
+    const latestFrameLocalRef = useRef<TrackingFrame | null>(null);
 
     const lastHudCommitRef = useRef(0);
     const lastLogRef = useRef(0);
@@ -64,27 +85,30 @@ export const ViewportCanvas = forwardRef<ViewportHandle, ViewportCanvasProps>(
     const fpsAvgRef = useRef(30);
     const replayAccumRef = useRef(0);
     const lastLoopRef = useRef(performance.now());
-    const latestFrameLocalRef = useRef<TrackingFrame | null>(null);
     const lastImageDetectUrlRef = useRef<string | null>(null);
     const cachedImageFrameRef = useRef<TrackingFrame | null>(null);
     const recordStartRef = useRef<number | null>(null);
 
     const [stageSize, setStageSize] = useState({ w: 600, h: 800 });
-    const [mediaAspect, setMediaAspect] = useState(0.75); // 3:4 reference photo default
+    const [mediaAspect, setMediaAspect] = useState(0.75);
     const [cursorStyle, setCursorStyle] = useState<string>('default');
 
     const mode = useHudStore((s) => s.mode);
     const setMode = useHudStore((s) => s.setMode);
     const aspect = useHudStore((s) => s.aspect);
+    const viewZoom = useHudStore((s) => s.viewZoom);
+    const drawMode = useHudStore((s) => s.drawMode);
     const mirrored = useHudStore((s) => s.mirrored);
     const selectedDeviceId = useHudStore((s) => s.selectedDeviceId);
     const uploadedMediaUrl = useHudStore((s) => s.uploadedMediaUrl);
     const uploadedMediaType = useHudStore((s) => s.uploadedMediaType);
     const cameraError = useHudStore((s) => s.cameraError);
+    const modelsLoading = useHudStore((s) => s.modelsLoading);
     const setCameraError = useHudStore((s) => s.setCameraError);
     const setCameraResolution = useHudStore((s) => s.setCameraResolution);
     const setIsRecording = useHudStore((s) => s.setIsRecording);
     const setRecordDurationSec = useHudStore((s) => s.setRecordDurationSec);
+    const setModelsLoading = useHudStore((s) => s.setModelsLoading);
 
     const activeImageSrc =
       uploadedMediaType === 'image' && uploadedMediaUrl
@@ -94,7 +118,6 @@ export const ViewportCanvas = forwardRef<ViewportHandle, ViewportCanvasProps>(
       mode === 'replay' && uploadedMediaType === 'video' && Boolean(uploadedMediaUrl);
     const useVideoElement = mode === 'live' || isUploadedVideoActive;
 
-    // Composite raw media + clipped X-ray/3D canvas + HUD chrome onto offscreen canvas
     const drawCompositeFrame = useCallback((): HTMLCanvasElement | null => {
       const comp = compositeCanvasRef.current;
       const xrayCanvas = xrayCanvasRef.current;
@@ -110,7 +133,7 @@ export const ViewportCanvas = forwardRef<ViewportHandle, ViewportCanvasProps>(
 
       const ctx = comp.getContext('2d');
       if (!ctx) return null;
-      ctx.fillStyle = '#06080b';
+      ctx.fillStyle = '#05070a';
       ctx.fillRect(0, 0, w, h);
 
       const state = useHudStore.getState();
@@ -145,7 +168,7 @@ export const ViewportCanvas = forwardRef<ViewportHandle, ViewportCanvasProps>(
           const url = comp.toDataURL('image/png');
           const a = document.createElement('a');
           a.href = url;
-          a.download = `osteology_xray_${Date.now()}.png`;
+          a.download = `virtual_xray_${Date.now()}.png`;
           document.body.appendChild(a);
           a.click();
           document.body.removeChild(a);
@@ -174,7 +197,7 @@ export const ViewportCanvas = forwardRef<ViewportHandle, ViewportCanvasProps>(
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `osteology_xray_capture_${Date.now()}.webm`;
+            a.download = `virtual_xray_capture_${Date.now()}.webm`;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
@@ -194,23 +217,22 @@ export const ViewportCanvas = forwardRef<ViewportHandle, ViewportCanvasProps>(
       [drawCompositeFrame, setIsRecording, setRecordDurationSec],
     );
 
-    // Hit-test pointer against draggable/resizable X-Ray Scanner Windows
+    // Hit-test windows (shared between mouse/touch AND hand pinch gesture!)
     const hitTestWindow = (nx: number, ny: number): { id: string; mode: DragMode } | null => {
-      const wins = useHudStore.getState().windows;
-      const edgeTol = 0.036;
-      // Search top-most first
+      const state = useHudStore.getState();
+      if (state.selectionLocked || state.drawMode) return null;
+      const wins = state.windows;
+      const edgeTol = 0.04;
       for (let i = wins.length - 1; i >= 0; i--) {
         const w = wins[i];
         const nearL = Math.abs(nx - w.x) <= edgeTol;
         const nearR = Math.abs(nx - (w.x + w.w)) <= edgeTol;
         const nearT = Math.abs(ny - w.y) <= edgeTol;
         const nearB = Math.abs(ny - (w.y + w.h)) <= edgeTol;
-
         if (nearL && nearT) return { id: w.id, mode: 'nw' };
         if (nearR && nearT) return { id: w.id, mode: 'ne' };
         if (nearL && nearB) return { id: w.id, mode: 'sw' };
         if (nearR && nearB) return { id: w.id, mode: 'se' };
-
         if (nx >= w.x && nx <= w.x + w.w && ny >= w.y && ny <= w.y + w.h) {
           return { id: w.id, mode: 'move' };
         }
@@ -218,23 +240,97 @@ export const ViewportCanvas = forwardRef<ViewportHandle, ViewportCanvasProps>(
       return null;
     };
 
+    const applyDragMove = (drag: DragState, nx: number, ny: number) => {
+      const state = useHudStore.getState();
+      if (drag.mode === 'draw') {
+        const x = Math.min(drag.startX, nx);
+        const y = Math.min(drag.startY, ny);
+        const w = Math.abs(nx - drag.startX);
+        const h = Math.abs(ny - drag.startY);
+        pendingDrawRef.current = { x, y, w, h };
+        return;
+      }
+      if (!drag.windowId || !drag.orig) return;
+      const dx = nx - drag.startX;
+      const dy = ny - drag.startY;
+      const o = drag.orig;
+
+      if (drag.mode === 'move') {
+        state.updateWindow(drag.windowId, { x: o.x + dx, y: o.y + dy });
+      } else if (drag.mode === 'se') {
+        state.updateWindow(drag.windowId, { w: o.w + dx, h: o.h + dy });
+      } else if (drag.mode === 'nw') {
+        const nextW = Math.max(0.06, o.w - dx);
+        const nextH = Math.max(0.05, o.h - dy);
+        state.updateWindow(drag.windowId, {
+          x: o.x + (o.w - nextW),
+          y: o.y + (o.h - nextH),
+          w: nextW,
+          h: nextH,
+        });
+      } else if (drag.mode === 'ne') {
+        const nextH = Math.max(0.05, o.h - dy);
+        state.updateWindow(drag.windowId, {
+          y: o.y + (o.h - nextH),
+          w: o.w + dx,
+          h: nextH,
+        });
+      } else if (drag.mode === 'sw') {
+        const nextW = Math.max(0.06, o.w - dx);
+        state.updateWindow(drag.windowId, {
+          x: o.x + (o.w - nextW),
+          w: nextW,
+          h: o.h + dy,
+        });
+      }
+    };
+
+    const finishDrag = () => {
+      const drag = dragRef.current;
+      if (drag?.mode === 'draw' && pendingDrawRef.current) {
+        const rect = pendingDrawRef.current;
+        if (rect.w > 0.05 && rect.h > 0.05) {
+          useHudStore.getState().addCustomWindow(rect);
+        }
+      }
+      pendingDrawRef.current = null;
+      dragRef.current = null;
+      setCursorStyle('default');
+    };
+
     const getNormPointer = (e: React.PointerEvent<HTMLDivElement>) => {
       const rect = stageRef.current?.getBoundingClientRect();
       if (!rect || rect.width === 0 || rect.height === 0) return { nx: 0, ny: 0 };
       return {
-        nx: (e.clientX - rect.left) / rect.width,
-        ny: (e.clientY - rect.top) / rect.height,
+        nx: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
+        ny: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)),
       };
     };
 
     const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
       const { nx, ny } = getNormPointer(e);
-      const hit = hitTestWindow(nx, ny);
-      if (!hit) {
-        useHudStore.getState().setActiveWindowId(null);
+      const state = useHudStore.getState();
+
+      if (state.drawMode && !state.selectionLocked) {
+        dragRef.current = {
+          windowId: null,
+          mode: 'draw',
+          startX: nx,
+          startY: ny,
+          orig: null,
+          byHand: false,
+        };
+        pendingDrawRef.current = { x: nx, y: ny, w: 0, h: 0 };
+        e.currentTarget.setPointerCapture(e.pointerId);
         return;
       }
-      const win = useHudStore.getState().windows.find((w) => w.id === hit.id);
+
+      const hit = hitTestWindow(nx, ny);
+      if (!hit) {
+        state.setActiveWindowId(null);
+        return;
+      }
+      const win = state.windows.find((w) => w.id === hit.id);
       if (!win) return;
       dragRef.current = {
         windowId: win.id,
@@ -242,15 +338,20 @@ export const ViewportCanvas = forwardRef<ViewportHandle, ViewportCanvasProps>(
         startX: nx,
         startY: ny,
         orig: { ...win },
+        byHand: false,
       };
-      useHudStore.getState().setActiveWindowId(win.id);
+      state.setActiveWindowId(win.id);
       e.currentTarget.setPointerCapture(e.pointerId);
     };
 
     const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
       const { nx, ny } = getNormPointer(e);
       const drag = dragRef.current;
-      if (!drag) {
+      if (!drag || drag.byHand) {
+        if (useHudStore.getState().drawMode) {
+          setCursorStyle('crosshair');
+          return;
+        }
         const hit = hitTestWindow(nx, ny);
         if (!hit) setCursorStyle('default');
         else if (hit.mode === 'move') setCursorStyle('grab');
@@ -258,36 +359,113 @@ export const ViewportCanvas = forwardRef<ViewportHandle, ViewportCanvasProps>(
         else setCursorStyle('nesw-resize');
         return;
       }
+      applyDragMove(drag, nx, ny);
+      setCursorStyle(drag.mode === 'draw' ? 'crosshair' : drag.mode === 'move' ? 'grabbing' : 'nwse-resize');
+    };
 
-      const dx = nx - drag.startX;
-      const dy = ny - drag.startY;
-      const o = drag.orig;
-      const update = useHudStore.getState().updateWindow;
-
-      if (drag.mode === 'move') {
-        update(drag.windowId, { x: o.x + dx, y: o.y + dy });
-      } else if (drag.mode === 'se') {
-        update(drag.windowId, { w: o.w + dx, h: o.h + dy });
-      } else if (drag.mode === 'nw') {
-        const nextW = Math.max(0.08, o.w - dx);
-        const nextH = Math.max(0.06, o.h - dy);
-        update(drag.windowId, { x: o.x + (o.w - nextW), y: o.y + (o.h - nextH), w: nextW, h: nextH });
-      } else if (drag.mode === 'ne') {
-        const nextH = Math.max(0.06, o.h - dy);
-        update(drag.windowId, { y: o.y + (o.h - nextH), w: o.w + dx, h: nextH });
-      } else if (drag.mode === 'sw') {
-        const nextW = Math.max(0.08, o.w - dx);
-        update(drag.windowId, { x: o.x + (o.w - nextW), w: nextW, h: o.h + dy });
+    // Process real-time hand gestures -> virtual cursor click, draw rect, drag, resize, zoom, lock, rotate
+    const processHandGestures = (g: GestureState, nowMs: number) => {
+      const state = useHudStore.getState();
+      if (!state.handTrackingEnabled || !g.handDetected) {
+        if (dragRef.current?.byHand) finishDrag();
+        prevPinchingRef.current = false;
+        prevTwoFingerSpreadRef.current = null;
+        return;
       }
-      setCursorStyle(drag.mode === 'move' ? 'grabbing' : 'nwse-resize');
+
+      // 1. Closed Fist -> Lock/pause selection (debounced)
+      if (g.active === 'fist' && nowMs - prevPalmLockMsRef.current > 900) {
+        state.setSelectionLocked(true);
+        prevPalmLockMsRef.current = nowMs;
+      }
+
+      // 2. Open Palm -> Unlock & ready selection
+      if (g.active === 'open_palm' && state.selectionLocked && nowMs - prevPalmLockMsRef.current > 900) {
+        state.setSelectionLocked(false);
+        prevPalmLockMsRef.current = nowMs;
+      }
+
+      // 3. Two-Finger Gesture -> Zoom in / zoom out
+      if (g.active === 'two_finger') {
+        if (prevTwoFingerSpreadRef.current !== null) {
+          const delta = (g.twoFingerSpread - prevTwoFingerSpreadRef.current) * 2.4;
+          if (Math.abs(delta) > 0.008) {
+            state.adjustZoom(delta);
+          }
+        }
+        prevTwoFingerSpreadRef.current = g.twoFingerSpread;
+      } else {
+        prevTwoFingerSpreadRef.current = null;
+      }
+
+      // 4. Palm Rotation -> subtle tilt of active skull visualization
+      if (g.active === 'open_palm' && !state.selectionLocked) {
+        state.setVizRotationDeg(g.palmRollDeg * 0.5);
+      }
+
+      // 5. Index + Thumb Pinch -> Click UI buttons OR draw/drag/resize X-ray rectangle!
+      const justPinched = g.pinching && !prevPinchingRef.current;
+      const justReleased = !g.pinching && prevPinchingRef.current;
+      prevPinchingRef.current = g.pinching;
+
+      if (justPinched) {
+        // First check if virtual cursor hovers a real DOM dashboard button!
+        const rect = stageRef.current?.getBoundingClientRect();
+        if (rect && nowMs - lastButtonClickMsRef.current > 550) {
+          const screenX = rect.left + g.cursorX * rect.width;
+          const screenY = rect.top + g.cursorY * rect.height;
+          const hitEl = document.elementFromPoint(screenX, screenY);
+          const btn = hitEl?.closest('button');
+          if (btn && !btn.disabled) {
+            btn.click();
+            lastButtonClickMsRef.current = nowMs;
+            return;
+          }
+        }
+
+        if (state.selectionLocked) return;
+
+        // Try dragging/resizing existing window unless drawMode forced
+        const hit = !state.drawMode ? hitTestWindow(g.pinchX, g.pinchY) : null;
+        if (hit) {
+          const win = state.windows.find((w) => w.id === hit.id);
+          if (win) {
+            dragRef.current = {
+              windowId: win.id,
+              mode: hit.mode,
+              startX: g.pinchX,
+              startY: g.pinchY,
+              orig: { ...win },
+              byHand: true,
+            };
+            state.setActiveWindowId(win.id);
+            return;
+          }
+        }
+
+        // Otherwise start drawing a brand-new rectangular X-ray area!
+        dragRef.current = {
+          windowId: null,
+          mode: 'draw',
+          startX: g.pinchX,
+          startY: g.pinchY,
+          orig: null,
+          byHand: true,
+        };
+        pendingDrawRef.current = { x: g.pinchX, y: g.pinchY, w: 0, h: 0 };
+      } else if (g.pinching && dragRef.current?.byHand) {
+        applyDragMove(dragRef.current, g.pinchX, g.pinchY);
+      } else if (justReleased && dragRef.current?.byHand) {
+        finishDrag();
+      }
     };
 
-    const handlePointerUp = () => {
-      dragRef.current = null;
-      setCursorStyle('default');
-    };
+    const processHandGesturesRef = useRef<(g: GestureState, nowMs: number) => void>(() => {});
+    useEffect(() => {
+      processHandGesturesRef.current = processHandGestures;
+    });
 
-    // Initialize WebGL Three.js scene, X-ray composite renderer, Face & Hand trackers once
+    // Initialize WebGL scene & CV trackers once
     useEffect(() => {
       const glCanvas = glCanvasRef.current;
       if (!glCanvas) return;
@@ -296,37 +474,46 @@ export const ViewportCanvas = forwardRef<ViewportHandle, ViewportCanvasProps>(
       sceneRef.current = scene;
 
       xrayRef.current = new XRayCompositeRenderer();
-      trackerRef.current = new FaceTrackerService();
+      faceTrackerRef.current = new FaceTrackerService();
       handTrackerRef.current = new HandTrackerService();
+      poseTrackerRef.current = new PoseTrackerService();
+      gestureCtrlRef.current = new GestureController();
 
       return () => {
         scene.dispose();
         sceneRef.current = null;
         xrayRef.current = null;
-        trackerRef.current?.dispose();
-        trackerRef.current = null;
+        faceTrackerRef.current?.dispose();
+        faceTrackerRef.current = null;
         handTrackerRef.current?.dispose();
         handTrackerRef.current = null;
+        poseTrackerRef.current?.dispose();
+        poseTrackerRef.current = null;
+        gestureCtrlRef.current = null;
       };
     }, []);
 
-    // Measure outer container and compute pixel-aligned media stage rectangle
+    // Measure outer full-screen stage
     useEffect(() => {
       const outer = outerRef.current;
       if (!outer) return;
 
       const updateSize = () => {
-        const pad = 12;
-        const availW = Math.max(240, outer.clientWidth - pad * 2);
-        const availH = Math.max(240, outer.clientHeight - pad * 2);
-
-        const targetAspect =
-          aspect === 'portrait'
-            ? 9 / 16
-            : aspect === 'plate'
-              ? 3 / 4
-              : mediaAspect;
-
+        const availW = Math.max(240, outer.clientWidth);
+        const availH = Math.max(240, outer.clientHeight);
+        if (aspect === 'lab') {
+          // True immersive full-screen fit preserving natural media aspect inside screen
+          const targetAspect = mediaAspect;
+          let w = availW;
+          let h = w / targetAspect;
+          if (h > availH) {
+            h = availH;
+            w = h * targetAspect;
+          }
+          setStageSize({ w: Math.round(w), h: Math.round(h) });
+          return;
+        }
+        const targetAspect = aspect === 'portrait' ? 9 / 16 : 3 / 4;
         let w = availW;
         let h = w / targetAspect;
         if (h > availH) {
@@ -342,7 +529,7 @@ export const ViewportCanvas = forwardRef<ViewportHandle, ViewportCanvasProps>(
       return () => ro.disconnect();
     }, [aspect, mediaAspect]);
 
-    // Sync canvas backing dimensions to stageSize
+    // Sync backing dimensions to stageSize
     useEffect(() => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const glCanvas = glCanvasRef.current;
@@ -366,12 +553,15 @@ export const ViewportCanvas = forwardRef<ViewportHandle, ViewportCanvasProps>(
       }
     }, [stageSize]);
 
-    // Manage webcam stream lifecycle in Live AR mode
+    // Manage high-resolution webcam stream lifecycle in Live AR mode
     useEffect(() => {
       const stopStream = () => {
         if (streamRef.current) {
           streamRef.current.getTracks().forEach((t) => t.stop());
           streamRef.current = null;
+        }
+        if (videoRef.current && mode !== 'live') {
+          videoRef.current.srcObject = null;
         }
       };
 
@@ -384,48 +574,69 @@ export const ViewportCanvas = forwardRef<ViewportHandle, ViewportCanvasProps>(
       const startCamera = async () => {
         setCameraError(null);
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          setCameraError(
-            'Camera API unavailable in this browser context (requires HTTPS or localhost).',
-          );
+          setCameraError('Camera API unavailable (requires HTTPS or localhost).');
           setCameraResolution('NO CAM');
           return;
         }
 
         try {
-          const constraints: MediaStreamConstraints = {
-            audio: false,
-            video: selectedDeviceId
-              ? { deviceId: { exact: selectedDeviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }
-              : { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
-          };
-          const stream = await navigator.mediaDevices.getUserMedia(constraints);
+          // Request high-resolution input (1080p ideal, gracefully falls back)
+          let stream: MediaStream;
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({
+              audio: false,
+              video: selectedDeviceId
+                ? {
+                    deviceId: { exact: selectedDeviceId },
+                    width: { ideal: 1920 },
+                    height: { ideal: 1080 },
+                    frameRate: { ideal: 60, min: 24 },
+                  }
+                : {
+                    facingMode: 'user',
+                    width: { ideal: 1920 },
+                    height: { ideal: 1080 },
+                    frameRate: { ideal: 60, min: 24 },
+                  },
+            });
+          } catch {
+            stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
+          }
+
           if (cancelled) {
             stream.getTracks().forEach((t) => t.stop());
             return;
           }
+
           streamRef.current = stream;
           const video = videoRef.current;
           if (video) {
             video.srcObject = stream;
             await video.play().catch(() => undefined);
-            const track = stream.getVideoTracks()[0];
-            const settings = track?.getSettings();
+            const settings = stream.getVideoTracks()[0]?.getSettings();
             if (settings?.width && settings?.height) {
               setCameraResolution(`${settings.width}×${settings.height}`);
               setMediaAspect(settings.width / settings.height);
             }
           }
           onRefreshDevices();
-          trackerRef.current?.resetFilters();
-          void trackerRef.current?.ensureInitialized('VIDEO');
-          void handTrackerRef.current?.ensureInitialized();
+          faceTrackerRef.current?.resetFilters();
+          gestureCtrlRef.current?.reset();
+
+          // Lazy-load Face, Hand, and Pose models in parallel
+          setModelsLoading(true);
+          await Promise.allSettled([
+            faceTrackerRef.current?.ensureInitialized('VIDEO'),
+            handTrackerRef.current?.ensureInitialized(),
+            poseTrackerRef.current?.ensureInitialized(),
+          ]);
+          if (!cancelled) setModelsLoading(false);
         } catch (err) {
           const msg =
-            err instanceof Error
-              ? err.message
-              : 'Webcam permission denied or no camera attached.';
+            err instanceof Error ? err.message : 'Webcam permission denied or no camera attached.';
           setCameraError(msg);
           setCameraResolution('OFFLINE');
+          setModelsLoading(false);
         }
       };
 
@@ -433,8 +644,9 @@ export const ViewportCanvas = forwardRef<ViewportHandle, ViewportCanvasProps>(
       return () => {
         cancelled = true;
         stopStream();
+        setModelsLoading(false);
       };
-    }, [mode, selectedDeviceId, onRefreshDevices, setCameraError, setCameraResolution]);
+    }, [mode, selectedDeviceId, onRefreshDevices, setCameraError, setCameraResolution, setModelsLoading]);
 
     // Manage uploaded video source inside Replay mode
     useEffect(() => {
@@ -446,8 +658,9 @@ export const ViewportCanvas = forwardRef<ViewportHandle, ViewportCanvasProps>(
       video.loop = true;
       video.muted = true;
       void video.play().catch(() => undefined);
-      void trackerRef.current?.ensureInitialized('VIDEO');
+      void faceTrackerRef.current?.ensureInitialized('VIDEO');
       void handTrackerRef.current?.ensureInitialized();
+      void poseTrackerRef.current?.ensureInitialized();
     }, [isUploadedVideoActive, uploadedMediaUrl]);
 
     useEffect(() => {
@@ -459,7 +672,7 @@ export const ViewportCanvas = forwardRef<ViewportHandle, ViewportCanvasProps>(
       }
     }, [useVideoElement, activeImageSrc, setCameraResolution]);
 
-    // Main 60 FPS tracking, clipped X-ray VFX & HUD render loop
+    // Unified 60 FPS Tracking, Gesture Control, Clipped X-Ray & HUD Render Loop
     useEffect(() => {
       let rafId = 0;
 
@@ -476,37 +689,55 @@ export const ViewportCanvas = forwardRef<ViewportHandle, ViewportCanvasProps>(
 
         if (state.isRecording && recordStartRef.current !== null) {
           const sec = Math.floor((nowMs - recordStartRef.current) / 1000);
-          if (sec !== state.recordDurationSec) {
-            state.setRecordDurationSec(sec);
-          }
+          if (sec !== state.recordDurationSec) state.setRecordDurationSec(sec);
         }
 
         let frame: TrackingFrame | null = latestFrameLocalRef.current;
 
         if (!state.frozen || !frame) {
-          if (state.mode === 'live' && videoRef.current && trackerRef.current && streamRef.current) {
-            frame = trackerRef.current.detectVideoFrame(
+          if (state.mode === 'live' && videoRef.current && faceTrackerRef.current && streamRef.current) {
+            frame = faceTrackerRef.current.detectVideoFrame(
               videoRef.current,
               nowMs,
               state.calibration,
               state.smoothing,
               'mediapipe_live',
             );
-            if (state.layers.handXray && handTrackerRef.current?.isReady) {
+            const parts: string[] = [];
+            if (frame.status === 'tracking' || frame.status === 'grace_hold') parts.push('SKULL');
+
+            if (state.handTrackingEnabled && handTrackerRef.current?.isReady) {
               frame.hands = handTrackerRef.current.detectVideoFrame(videoRef.current, nowMs);
+              if (frame.hands.length > 0) parts.push(`HAND×${frame.hands.length}`);
+            } else {
+              frame.hands = [];
             }
+
+            if (state.layers.bodyXray && poseTrackerRef.current?.isReady) {
+              frame.bodyPose = poseTrackerRef.current.detectVideoFrame(videoRef.current, nowMs);
+              if (frame.bodyPose) parts.push('TORSO');
+            }
+            frame.detectedParts = parts;
           } else if (state.mode === 'replay') {
-            if (isUploadedVideoActive && videoRef.current && trackerRef.current) {
-              frame = trackerRef.current.detectVideoFrame(
+            if (isUploadedVideoActive && videoRef.current && faceTrackerRef.current) {
+              frame = faceTrackerRef.current.detectVideoFrame(
                 videoRef.current,
                 nowMs,
                 state.calibration,
                 state.smoothing,
                 'mediapipe_replay',
               );
-              if (state.layers.handXray && handTrackerRef.current?.isReady) {
+              const parts: string[] = [];
+              if (frame.status === 'tracking') parts.push('SKULL');
+              if (state.handTrackingEnabled && handTrackerRef.current?.isReady) {
                 frame.hands = handTrackerRef.current.detectVideoFrame(videoRef.current, nowMs);
+                if (frame.hands.length > 0) parts.push(`HAND×${frame.hands.length}`);
               }
+              if (state.layers.bodyXray && poseTrackerRef.current?.isReady) {
+                frame.bodyPose = poseTrackerRef.current.detectVideoFrame(videoRef.current, nowMs);
+                if (frame.bodyPose) parts.push('TORSO');
+              }
+              frame.detectedParts = parts;
             } else {
               if (state.replayPlaying) {
                 replayAccumRef.current += dtMs * state.replaySpeed;
@@ -514,8 +745,7 @@ export const ViewportCanvas = forwardRef<ViewportHandle, ViewportCanvasProps>(
                 if (replayAccumRef.current >= frameStepMs) {
                   const steps = Math.floor(replayAccumRef.current / frameStepMs);
                   replayAccumRef.current -= steps * frameStepMs;
-                  const nextIdx = (state.replayFrameIndex + steps) % dataset.length;
-                  state.setReplayFrameIndex(nextIdx);
+                  state.setReplayFrameIndex((state.replayFrameIndex + steps) % dataset.length);
                 }
               }
               const ds = dataset[state.replayFrameIndex] ?? dataset[0];
@@ -537,10 +767,10 @@ export const ViewportCanvas = forwardRef<ViewportHandle, ViewportCanvasProps>(
               uploadedMediaType === 'image' &&
               img &&
               img.complete &&
-              trackerRef.current?.isReady &&
+              faceTrackerRef.current?.isReady &&
               lastImageDetectUrlRef.current !== activeImageSrc
             ) {
-              const realDetected = trackerRef.current.detectImage(
+              const realDetected = faceTrackerRef.current.detectImage(
                 img,
                 nowMs,
                 state.calibration,
@@ -586,24 +816,30 @@ export const ViewportCanvas = forwardRef<ViewportHandle, ViewportCanvasProps>(
 
         if (!frame) return;
 
+        // Evaluate gestures & drive cursor / draw / drag / zoom / lock / rotate
+        const gesture = gestureCtrlRef.current
+          ? gestureCtrlRef.current.evaluate(
+              state.handTrackingEnabled ? frame.hands : [],
+              state.mirrored,
+              nowMs,
+            )
+          : DEFAULT_GESTURE;
+        latestGestureLocalRef.current = gesture;
+        processHandGesturesRef.current(gesture, nowMs);
+
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const need3D =
+          state.xrayEnabled &&
           state.layers.skullMesh &&
           state.windows.length > 0 &&
+          (state.bodyFilter === 'all' || state.bodyFilter === 'skull') &&
           (state.renderMode === 'mesh3d' || state.renderMode === 'hybrid');
 
-        // 1. Optional 3D WebGL Skull render (drawn into offscreen glCanvas, then clipped per window below!)
         if (sceneRef.current && need3D) {
-          sceneRef.current.render(
-            frame,
-            state.shader,
-            state.calibration,
-            true,
-            state.mirrored,
-          );
+          sceneRef.current.render(frame, state.shader, state.calibration, true, state.mirrored);
         }
 
-        // 2. Clipped X-Ray VFX Canvas (Photorealistic white X-ray skull/jaw + hand bones + clipped 3D mesh)
+        // Clipped X-Ray VFX pass (skull + hands + upper-body torso + optional 3D mesh)
         const xrayCanvas = xrayCanvasRef.current;
         if (xrayCanvas) {
           const ctx = xrayCanvas.getContext('2d');
@@ -612,7 +848,7 @@ export const ViewportCanvas = forwardRef<ViewportHandle, ViewportCanvasProps>(
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
             ctx.clearRect(0, 0, stageSize.w, stageSize.h);
 
-            if (xrayRef.current) {
+            if (state.xrayEnabled && xrayRef.current) {
               const showPlateSkull =
                 state.layers.skullMesh &&
                 (state.renderMode === 'xray' || state.renderMode === 'hybrid');
@@ -625,13 +861,16 @@ export const ViewportCanvas = forwardRef<ViewportHandle, ViewportCanvasProps>(
                 state.calibration,
                 state.shader,
                 state.mirrored,
+                state.bodyFilter,
                 showPlateSkull,
-                state.layers.handXray,
+                state.layers.handXray && state.handTrackingEnabled,
+                state.layers.bodyXray,
                 state.manualJawOpen,
+                state.vizRotationDeg,
+                gesture,
               );
             }
 
-            // Composite clipped 3D WebGL wireframe/volume inside active windows for hybrid / mesh3d
             if (need3D && glCanvasRef.current) {
               for (const win of state.windows) {
                 ctx.save();
@@ -648,12 +887,11 @@ export const ViewportCanvas = forwardRef<ViewportHandle, ViewportCanvasProps>(
                 ctx.restore();
               }
             }
-
             ctx.restore();
           }
         }
 
-        // 3. Crisp White Radiographic HUD Chrome (L-brackets, rulers, midline nodes, telemetry)
+        // Crisp HUD & Virtual Hand Gesture Cursor pass
         const hudCanvas = hudCanvasRef.current;
         if (hudCanvas) {
           const ctx = hudCanvas.getContext('2d');
@@ -673,19 +911,24 @@ export const ViewportCanvas = forwardRef<ViewportHandle, ViewportCanvasProps>(
               state.mirrored,
               fpsAvgRef.current,
               state.manualJawOpen,
+              gesture,
+              pendingDrawRef.current,
+              state.selectionLocked,
+              state.drawMode,
+              state.viewZoom,
             );
             ctx.restore();
           }
         }
 
-        if (state.isRecording) {
-          drawCompositeFrame();
-        }
+        if (state.isRecording) drawCompositeFrame();
 
-        if (nowMs - lastHudCommitRef.current > 95) {
+        // Throttle React UI state updates to ~10 Hz
+        if (nowMs - lastHudCommitRef.current > 100) {
           lastHudCommitRef.current = nowMs;
           state.setFps(fpsAvgRef.current);
           state.setLatestFrame(frame);
+          state.setGestureState(gesture);
         }
 
         if (nowMs - lastLogRef.current > 200 && !state.frozen) {
@@ -729,19 +972,24 @@ export const ViewportCanvas = forwardRef<ViewportHandle, ViewportCanvasProps>(
     return (
       <div
         ref={outerRef}
-        className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-[#050608]"
+        className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[#040609]"
       >
-        {/* Pixel-synced full-bleed interactive AR viewport stage */}
         <div
           ref={stageRef}
-          style={{ width: stageSize.w, height: stageSize.h, cursor: cursorStyle }}
+          style={{
+            width: stageSize.w,
+            height: stageSize.h,
+            cursor: drawMode ? 'crosshair' : cursorStyle,
+            transform: `scale(${viewZoom})`,
+            transformOrigin: 'center center',
+            transition: 'transform 120ms ease-out',
+          }}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerUp}
-          className="relative touch-none overflow-hidden rounded-[4px] border border-white/15 bg-[#07090c] shadow-[0_24px_80px_rgba(0,0,0,0.8)]"
+          onPointerUp={finishDrag}
+          onPointerCancel={finishDrag}
+          className="relative touch-none overflow-hidden rounded-[4px] border border-[#5ee7f0]/20 bg-[#06090d] shadow-[0_24px_80px_rgba(0,0,0,0.85)]"
         >
-          {/* Layer 1: Raw unedited video or image feed (strictly NO beauty filters) */}
           <video
             ref={videoRef}
             playsInline
@@ -772,7 +1020,7 @@ export const ViewportCanvas = forwardRef<ViewportHandle, ViewportCanvasProps>(
                 setMediaAspect(img.naturalWidth / img.naturalHeight);
               }
               if (uploadedMediaType === 'image') {
-                void trackerRef.current?.ensureInitialized('IMAGE');
+                void faceTrackerRef.current?.ensureInitialized('IMAGE');
               }
             }}
             className={`pointer-events-none absolute inset-0 h-full w-full object-cover select-none ${
@@ -781,71 +1029,68 @@ export const ViewportCanvas = forwardRef<ViewportHandle, ViewportCanvasProps>(
             style={{ transform: mirrored ? 'scaleX(-1)' : 'none' }}
           />
 
-          {/* Offscreen Three.js WebGL renderer (composited clipped per window onto xrayCanvas) */}
           <canvas ref={glCanvasRef} className="hidden" />
 
-          {/* Layer 2: Clipped Photographic Radiographic X-Ray + Hand Skeleton + Optional 3D Mesh */}
           <canvas
             ref={xrayCanvasRef}
             className="pointer-events-none absolute inset-0 h-full w-full"
             style={{ mixBlendMode: 'screen' }}
           />
 
-          {/* Layer 3: Crisp White Corner Brackets, Rulers, Midline Nodes & Telemetry */}
           <canvas
             ref={hudCanvasRef}
             className="pointer-events-none absolute inset-0 h-full w-full"
           />
-
-          {/* Subtle drag hint */}
-          {mode !== 'live' && (
-            <div className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-black/55 px-2 py-0.5 font-mono-lab text-[8.5px] uppercase tracking-[0.12em] text-white/75 backdrop-blur-sm">
-              Drag window to move · Drag corners to resize
-            </div>
-          )}
-
-          {/* Offline / no-webcam fallback overlay in Live AR mode */}
-          {mode === 'live' && cameraError && (
-            <div
-              role="alert"
-              className="absolute inset-0 flex items-center justify-center bg-[#07090c]/88 p-6 backdrop-blur-sm"
-            >
-              <div className="max-w-sm rounded border border-white/20 bg-[#101318] p-4 text-center space-y-3">
-                <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-full border border-[#f5b942]/40 bg-[#f5b942]/10 text-[#f5b942]">
-                  <CameraOff className="h-4 w-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-semibold text-white">
-                    No Live Webcam Available
-                  </h3>
-                  <p className="mt-1 font-mono-lab text-[10px] leading-relaxed text-[#9ca8b4]">
-                    {cameraError}
-                  </p>
-                </div>
-                <div className="flex flex-wrap justify-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setMode('demo')}
-                    className="flex items-center gap-1 rounded-[3px] border border-white/40 bg-white/10 px-2.5 py-1.5 font-mono-lab text-[10px] text-white cursor-pointer"
-                  >
-                    <FlaskConical className="h-3 w-3" />
-                    Sensor-Plate Demo
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onTriggerUpload}
-                    className="flex items-center gap-1 rounded-[3px] border border-white/15 bg-[#161a20] px-2.5 py-1.5 font-mono-lab text-[10px] text-[#d4dde5] cursor-pointer"
-                  >
-                    <Upload className="h-3 w-3" />
-                    Upload Video / Photo
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
         </div>
 
-        {/* Hidden composite canvas for PNG snapshot & WebM HUD capture */}
+        {/* AI model loading pill (outside stageRef so zoom never scales it) */}
+        {modelsLoading && (
+          <div className="pointer-events-none absolute top-14 left-1/2 z-20 -translate-x-1/2 flex items-center gap-2 rounded-md border border-[#5ee7f0]/40 bg-[#07131a]/92 px-3 py-1.5 font-mono-lab text-[10px] text-[#8ef2fa] backdrop-blur-md">
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            Loading Face · Hand · Body AI models…
+          </div>
+        )}
+
+        {/* No-webcam graceful fallback (outside stageRef so pointer capture never blocks button clicks!) */}
+        {mode === 'live' && cameraError && (
+          <div
+            role="alert"
+            className="absolute inset-0 z-20 flex items-center justify-center bg-[#06090d]/88 p-6 backdrop-blur-sm"
+          >
+            <div className="max-w-sm rounded-lg border border-[#5ee7f0]/35 bg-[#0c1218] p-5 text-center space-y-3 shadow-2xl">
+              <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-full border border-[#f5b942]/45 bg-[#f5b942]/12 text-[#f5b942]">
+                <CameraOff className="h-4 w-4" />
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold text-white">No Live Webcam Available</h3>
+                <p className="mt-1 font-mono-lab text-[10px] leading-relaxed text-[#9aaab8]">
+                  {cameraError}
+                </p>
+              </div>
+              <div className="flex flex-wrap justify-center gap-2 pt-1">
+                <button
+                  id="fallback-demo-btn"
+                  type="button"
+                  onClick={() => setMode('demo')}
+                  className="flex items-center gap-1 rounded border border-[#5ee7f0]/50 bg-[#5ee7f0]/18 px-3 py-1.5 font-mono-lab text-[10px] text-[#8ef2fa] hover:bg-[#5ee7f0]/28 cursor-pointer"
+                >
+                  <FlaskConical className="h-3 w-3" />
+                  Demo Mode
+                </button>
+                <button
+                  id="fallback-upload-btn"
+                  type="button"
+                  onClick={onTriggerUpload}
+                  className="flex items-center gap-1 rounded border border-white/20 bg-[#141c24] px-3 py-1.5 font-mono-lab text-[10px] text-[#e2ecf4] hover:border-white/40 cursor-pointer"
+                >
+                  <Upload className="h-3 w-3" />
+                  Upload Video / Photo
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         <canvas ref={compositeCanvasRef} className="hidden" />
       </div>
     );

@@ -17,9 +17,14 @@ export class HandTrackerService {
   private initPromise: Promise<boolean> | null = null;
   private lastResult: HandDetection[] = [];
   private lastDetectMs = -999;
+  private initError: string | null = null;
 
   get isReady(): boolean {
     return this.landmarker !== null;
+  }
+
+  get errorMessage(): string | null {
+    return this.initError;
   }
 
   async ensureInitialized(): Promise<boolean> {
@@ -39,9 +44,9 @@ export class HandTrackerService {
             },
             runningMode: 'VIDEO',
             numHands: 2,
-            minHandDetectionConfidence: 0.45,
-            minHandPresenceConfidence: 0.45,
-            minTrackingConfidence: 0.4,
+            minHandDetectionConfidence: 0.42,
+            minHandPresenceConfidence: 0.42,
+            minTrackingConfidence: 0.38,
           });
 
         try {
@@ -49,8 +54,10 @@ export class HandTrackerService {
         } catch {
           this.landmarker = await create('CPU');
         }
+        this.initError = null;
         return true;
-      } catch {
+      } catch (err) {
+        this.initError = err instanceof Error ? err.message : 'Hand model unavailable offline.';
         this.landmarker = null;
         return false;
       } finally {
@@ -63,8 +70,7 @@ export class HandTrackerService {
 
   detectVideoFrame(video: HTMLVideoElement, timestampMs: number): HandDetection[] {
     if (!this.landmarker || video.readyState < 2) return [];
-    // Throttle slightly if needed to keep 60fps UI silky smooth
-    if (timestampMs - this.lastDetectMs < 24) return this.lastResult;
+    if (timestampMs - this.lastDetectMs < 16) return this.lastResult;
     this.lastDetectMs = timestampMs;
 
     try {

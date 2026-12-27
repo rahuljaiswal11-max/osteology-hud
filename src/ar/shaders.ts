@@ -11,6 +11,16 @@ export interface ThemePalette {
 }
 
 export function getShaderPalette(theme: ShaderConfig['colorTheme']): ThemePalette {
+  if (theme === 'xray_cyan') {
+    return {
+      primary: new THREE.Color('#b8f4ff'),
+      core: new THREE.Color('#2888a8'),
+      wire: new THREE.Color('#e2fbff'),
+      scan: new THREE.Color('#5ee7f0'),
+      cavity: new THREE.Color('#041118'),
+      suture: new THREE.Color('#9beeff'),
+    };
+  }
   if (theme === 'xray_white') {
     return {
       primary: new THREE.Color('#f4f7fa'),
@@ -31,24 +41,14 @@ export function getShaderPalette(theme: ShaderConfig['colorTheme']): ThemePalett
       suture: new THREE.Color('#d2e4ee'),
     };
   }
-  if (theme === 'lab_amber') {
-    return {
-      primary: new THREE.Color('#ffd27d'),
-      core: new THREE.Color('#9c6f28'),
-      wire: new THREE.Color('#ffe6b0'),
-      scan: new THREE.Color('#5ee7f0'),
-      cavity: new THREE.Color('#1c140a'),
-      suture: new THREE.Color('#f5b942'),
-    };
-  }
-  // default: ice_cyan
+  // lab_amber
   return {
-    primary: new THREE.Color('#93f2f8'),
-    core: new THREE.Color('#278294'),
-    wire: new THREE.Color('#c8fbff'),
+    primary: new THREE.Color('#ffd27d'),
+    core: new THREE.Color('#9c6f28'),
+    wire: new THREE.Color('#ffe6b0'),
     scan: new THREE.Color('#5ee7f0'),
-    cavity: new THREE.Color('#091318'),
-    suture: new THREE.Color('#74e8f2'),
+    cavity: new THREE.Color('#1c140a'),
+    suture: new THREE.Color('#f5b942'),
   };
 }
 

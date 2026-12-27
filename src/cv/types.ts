@@ -6,6 +6,17 @@ export type RenderMode = 'xray' | 'mesh3d' | 'hybrid';
 
 export type WindowPreset = 'lower_face' | 'full_face' | 'single' | 'split' | 'strips';
 
+export type BodyPartFilter = 'all' | 'skull' | 'hands' | 'torso';
+
+export type GestureType =
+  | 'none'
+  | 'cursor'       // Index finger extended -> move virtual cursor
+  | 'pinch'        // Thumb + Index pinch -> click / draw / drag
+  | 'open_palm'    // All 5 fingers extended -> activate/release selection mode
+  | 'two_finger'   // Index + Middle extended -> zoom in/out
+  | 'fist'         // All fingers curled -> lock/pause selection
+  | 'rotate';      // Active palm roll control
+
 export interface XRayWindow {
   id: string;
   label: string;
@@ -38,6 +49,26 @@ export interface HandDetection {
   score: number;
 }
 
+export interface PoseDetection {
+  landmarks: Landmark3D[]; // 33 MediaPipe pose landmarks
+  visibility: number[];    // per-landmark visibility 0..1
+  score: number;
+}
+
+export interface GestureState {
+  active: GestureType;
+  cursorX: number;       // normalized [0..1] smoothed index tip position (screen/mirrored space)
+  cursorY: number;       // normalized [0..1]
+  pinching: boolean;
+  pinchStrength: number; // 0..1 proximity indicator
+  pinchX: number;        // normalized midpoint between thumb & index tip
+  pinchY: number;
+  palmRollDeg: number;   // wrist->index/pinky MCP roll angle (-60..60)
+  twoFingerSpread: number; // normalized distance between index & middle tips
+  twoFingerY: number;    // vertical midpoint for drag-zoom
+  handDetected: boolean;
+}
+
 export interface HeadPose {
   pitch: number; // degrees (+ = looking down, - = looking up)
   yaw: number;   // degrees (+ = turning right, - = turning left)
@@ -68,6 +99,8 @@ export interface AnatomicalAnchors {
   forehead: Landmark3D;      // glabella/trichion proxy (#10)
   upperLip: Landmark3D;      // (#13)
   lowerLip: Landmark3D;      // (#14)
+  leftMouth?: Landmark3D;    // (#61)
+  rightMouth?: Landmark3D;   // (#291)
   plateBounds?: BoundingBoxNorm; // optional fiducial sensor plate bounds in demo mode
 }
 
@@ -89,6 +122,8 @@ export interface TrackingFrame {
   latencyMs: number;
   jawOpenRatio: number; // 0..1 dynamic mouth/mandible articulation
   hands: HandDetection[];
+  bodyPose: PoseDetection | null;
+  detectedParts: string[];
   occlusionReason?: string;
 }
 
@@ -123,10 +158,10 @@ export interface ShaderConfig {
   showWireframe: boolean;
   showVolume: boolean;
   showSutures: boolean;
-  colorTheme: 'xray_white' | 'ice_cyan' | 'ct_bone' | 'lab_amber';
+  colorTheme: 'xray_cyan' | 'xray_white' | 'ct_bone' | 'lab_amber';
   xrayBrightness: number;   // 0.5..1.6
   xrayContrast: number;     // 0.8..1.6
-  xrayChromaGlow: number;   // 0..1 subtle radiographic violet/silver optical bloom
+  xrayChromaGlow: number;   // 0..1 subtle radiographic violet/cyan optical bloom
 }
 
 export interface HudLayers {
@@ -139,6 +174,7 @@ export interface HudLayers {
   plateOverlay: boolean;
   crosshair: boolean;
   handXray: boolean;
+  bodyXray: boolean;
 }
 
 export interface SmoothingConfig {
