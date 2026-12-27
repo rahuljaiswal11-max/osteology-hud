@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "feat/**"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  web-build-and-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+
+  dashboard-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 -m py_compile scripts/update_readme.py
+      - run: python3 scripts/update_readme.py --validate-only
+      - name: Verify local README links and assets
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          txt = Path("README.md").read_text(encoding="utf-8")
+          refs = set(re.findall(r'(?:src|srcset|href)="(\./[^"#]+)"', txt))
+          refs |= set(re.findall(r'\]\((\./[^)#]+)\)', txt))
+          missing = sorted(r for r in refs if not Path(r[2:]).exists())
+          if missing:
+              raise SystemExit(f"Missing local references: {missing}")
+          print(f"Verified {len(refs)} local references.")
+          PY
