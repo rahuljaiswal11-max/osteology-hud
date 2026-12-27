@@ -1,0 +1,166 @@
+export type AppMode = 'live' | 'replay' | 'demo';
+
+export type ViewportAspect = 'lab' | 'portrait' | 'plate';
+
+export type TrackingStatus =
+  | 'initializing'
+  | 'tracking'
+  | 'grace_hold'
+  | 'lost'
+  | 'demo_synthetic'
+  | 'paused'
+  | 'error';
+
+export type FilterType = 'one_euro' | 'ema' | 'none';
+
+export interface Landmark3D {
+  x: number; // normalized [0..1] in source frame space
+  y: number; // normalized [0..1] in source frame space
+  z: number; // relative depth (MediaPipe convention: negative = closer to camera)
+}
+
+export interface HeadPose {
+  pitch: number; // degrees (+ = looking down, - = looking up)
+  yaw: number;   // degrees (+ = turning right, - = turning left)
+  roll: number;  // degrees (+ = clockwise tilt)
+  tx: number;    // normalized translation X relative to frame center (-0.5..0.5)
+  ty: number;    // normalized translation Y relative to frame center (-0.5..0.5)
+  tz: number;    // approximate relative depth offset
+  matrix4?: number[]; // optional 16-element column-major transformation matrix
+}
+
+export interface BoundingBoxNorm {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface AnatomicalAnchors {
+  nasion: Landmark3D;        // nose bridge (#168)
+  noseTip: Landmark3D;       // pronasale (#1)
+  leftEyeCenter: Landmark3D; // viewer-left / subject-right iris or eye center
+  rightEyeCenter: Landmark3D;// viewer-right / subject-left iris or eye center
+  leftZygoma: Landmark3D;    // outer cheekbone left (#234)
+  rightZygoma: Landmark3D;   // outer cheekbone right (#454)
+  leftGonion: Landmark3D;    // jaw angle left (#172)
+  rightGonion: Landmark3D;   // jaw angle right (#397)
+  chin: Landmark3D;          // menton (#152)
+  forehead: Landmark3D;      // glabella/trichion proxy (#10)
+  upperLip: Landmark3D;      // (#13)
+  lowerLip: Landmark3D;      // (#14)
+  plateBounds?: BoundingBoxNorm; // optional fiducial sensor plate bounds in demo mode
+}
+
+export interface TrackingFrame {
+  timestampMs: number;
+  frameIndex: number;
+  status: TrackingStatus;
+  confidence: number; // 0..1 tracking/geometry confidence (NOT biometric identity)
+  source: 'mediapipe_live' | 'mediapipe_replay' | 'reference_fallback' | 'synthetic_demo';
+  isSynthetic: boolean;
+  landmarks: Landmark3D[];
+  anchors: AnatomicalAnchors | null;
+  pose: HeadPose;
+  roi: BoundingBoxNorm;
+  fullFaceBounds: BoundingBoxNorm;
+  ipdNorm: number; // inter-pupillary distance normalized by frame width
+  estimatedDistanceCm: number; // approximate proxy derived from IPD calibration
+  jitterPx: number; // instantaneous RMS landmark displacement in px-equiv
+  latencyMs: number;
+  occlusionReason?: string;
+}
+
+export interface CalibrationProfile {
+  isCalibrated: boolean;
+  calibratedAt: string | null;
+  referenceIpdMm: number;      // user-configurable physical IPD proxy (default 63mm)
+  referenceIpdNorm: number;    // measured IPD normalized fraction at calibration distance
+  referenceDistanceCm: number; // target distance proxy (default 55cm)
+  scaleMultiplier: number;     // manual fine-tune scale factor for 3D skull alignment
+  offsetX: number;             // fine X offset (skull-relative)
+  offsetY: number;             // fine Y offset (skull-relative)
+  offsetZ: number;             // fine Z depth offset
+  neutralPose: {
+    pitch: number;
+    yaw: number;
+    roll: number;
+  };
+  plateMmWidth: number;        // known optical fiducial plate width (default 80mm)
+  plateDetectedProxy: boolean; // true only in guided/demo calibration confirmation
+}
+
+export interface ShaderConfig {
+  opacity: number;          // 0..1
+  wireframeOpacity: number; // 0..1
+  fresnelPower: number;     // 0.8..5.0
+  scanlineSpeed: number;    // 0..2
+  scanlineIntensity: number;// 0..1
+  clipY: number;            // -1..1 normalized cranial slice height
+  clipZ: number;            // -1..1 anteroposterior slice depth
+  occlusionFeather: number; // 0..1 edge/beard/brow soft occlusion feathering
+  showWireframe: boolean;
+  showVolume: boolean;
+  showSutures: boolean;
+  colorTheme: 'ice_cyan' | 'ct_bone' | 'lab_amber';
+}
+
+export interface HudLayers {
+  reticle: boolean;
+  rulers: boolean;
+  vectors: boolean;
+  landmarks: boolean;
+  skullMesh: boolean;
+  telemetry: boolean;
+  plateOverlay: boolean;
+  crosshair: boolean;
+}
+
+export interface SmoothingConfig {
+  filterType: FilterType;
+  minCutoff: number;   // One Euro minCutoff (Hz)
+  beta: number;        // One Euro beta speed coefficient
+  emaAlpha: number;    // EMA alpha (0.05..0.95)
+}
+
+export interface TelemetryLogEntry {
+  t_ms: number;
+  frame: number;
+  mode: AppMode;
+  status: TrackingStatus;
+  source: TrackingFrame['source'];
+  synthetic: boolean;
+  fps: number;
+  latency_ms: number;
+  confidence: number;
+  pitch_deg: number;
+  yaw_deg: number;
+  roll_deg: number;
+  ipd_norm: number;
+  dist_cm_proxy: number;
+  jitter_px: number;
+  roi_x: number;
+  roi_y: number;
+  roi_w: number;
+  roi_h: number;
+}
+
+export interface ReplayDatasetFrame {
+  frameIndex: number;
+  timestampMs: number;
+  label: string;
+  pose: HeadPose;
+  confidence: number;
+  occlusionReason?: string;
+}
+
+export interface RemoteServiceStatus {
+  enabled: boolean;
+  url: string;
+  connected: boolean;
+  lastLatencyMs: number | null;
+  lastSharpness: number | null;
+  lastLuminance: number | null;
+  lastWarnings: string[];
+  error: string | null;
+}

@@ -1,0 +1,91 @@
+@import "tailwindcss";
+
+:root {
+  --lab-bg: #080b0e;
+  --lab-panel: #0e1318;
+  --lab-panel-elevated: #141a21;
+  --lab-border: rgba(186, 212, 224, 0.12);
+  --lab-border-strong: rgba(186, 212, 224, 0.24);
+  --lab-text: #e6edf2;
+  --lab-text-dim: #8ea0b0;
+  --lab-text-mute: #5f7181;
+  --lab-cyan: #5ee7f0;
+  --lab-cyan-soft: rgba(94, 231, 240, 0.14);
+  --lab-emerald: #3dd68c;
+  --lab-amber: #f5b942;
+  --lab-red: #f06565;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: var(--lab-bg);
+    color: var(--lab-text);
+    font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  }
+
+  .font-mono-lab {
+    font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Precision hairline sliders for lab controls */
+input[type='range'].lab-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 2px;
+  background: rgba(186, 212, 224, 0.22);
+  border-radius: 1px;
+  outline: none;
+  cursor: pointer;
+}
+
+input[type='range'].lab-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 11px;
+  height: 11px;
+  background: var(--lab-cyan);
+  border: 1.5px solid #080b0e;
+  border-radius: 2px;
+  cursor: pointer;
+  transition: transform 120ms ease;
+}
+
+input[type='range'].lab-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.2);
+}
+
+input[type='range'].lab-slider::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  background: var(--lab-cyan);
+  border: 1.5px solid #080b0e;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+/* Subtle custom scrollbars for telemetry/inspector panels */
+.lab-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.lab-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.lab-scroll::-webkit-scrollbar-thumb {
+  background: rgba(186, 212, 224, 0.16);
+  border-radius: 3px;
+}
+
+.lab-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(186, 212, 224, 0.28);
+}
