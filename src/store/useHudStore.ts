@@ -5,11 +5,14 @@ import type {
   CalibrationProfile,
   HudLayers,
   RemoteServiceStatus,
+  RenderMode,
   ShaderConfig,
   SmoothingConfig,
   TelemetryLogEntry,
   TrackingFrame,
   ViewportAspect,
+  WindowPreset,
+  XRayWindow,
 } from '../cv/types';
 
 export const DEFAULT_CALIBRATION: CalibrationProfile = {
@@ -28,18 +31,21 @@ export const DEFAULT_CALIBRATION: CalibrationProfile = {
 };
 
 export const DEFAULT_SHADER: ShaderConfig = {
-  opacity: 0.72,
-  wireframeOpacity: 0.44,
-  fresnelPower: 2.1,
-  scanlineSpeed: 0.65,
-  scanlineIntensity: 0.55,
-  clipY: 0.92,
+  opacity: 0.94,
+  wireframeOpacity: 0.36,
+  fresnelPower: 2.0,
+  scanlineSpeed: 0.55,
+  scanlineIntensity: 0.35,
+  clipY: 0.96,
   clipZ: 0.98,
-  occlusionFeather: 0.25,
+  occlusionFeather: 0.18,
   showWireframe: true,
   showVolume: true,
   showSutures: true,
-  colorTheme: 'ice_cyan',
+  colorTheme: 'xray_white',
+  xrayBrightness: 1.12,
+  xrayContrast: 1.18,
+  xrayChromaGlow: 0.55,
 };
 
 export const DEFAULT_LAYERS: HudLayers = {
@@ -51,6 +57,7 @@ export const DEFAULT_LAYERS: HudLayers = {
   telemetry: true,
   plateOverlay: true,
   crosshair: true,
+  handXray: true,
 };
 
 export const DEFAULT_SMOOTHING: SmoothingConfig = {
@@ -60,9 +67,45 @@ export const DEFAULT_SMOOTHING: SmoothingConfig = {
   emaAlpha: 0.35,
 };
 
+/**
+ * Window presets modeled after Riccardo Rossi's iconic lower-face X-ray crop
+ * and @ELIVTLEY's multi-window / 3-strip scanner layouts.
+ */
+export function buildWindowPreset(preset: WindowPreset): XRayWindow[] {
+  if (preset === 'lower_face') {
+    // Iconic look: real eyes visible above the window, glowing radiographic skull/teeth/mandible below!
+    return [
+      { id: 'win-lower', label: 'LOWER-FACE', x: 0.335, y: 0.388, w: 0.33, h: 0.205 },
+    ];
+  }
+  if (preset === 'full_face') {
+    return [
+      { id: 'win-full', label: 'CRANIUM', x: 0.27, y: 0.16, w: 0.46, h: 0.46 },
+    ];
+  }
+  if (preset === 'single') {
+    return [
+      { id: 'win-single', label: 'SCAN-1', x: 0.22, y: 0.20, w: 0.56, h: 0.46 },
+    ];
+  }
+  if (preset === 'split') {
+    return [
+      { id: 'win-left', label: 'SPLIT-L', x: 0.16, y: 0.18, w: 0.32, h: 0.46 },
+      { id: 'win-right', label: 'SPLIT-R', x: 0.54, y: 0.18, w: 0.32, h: 0.46 },
+    ];
+  }
+  // 'strips': 3 horizontal slit X-ray scanner bands (00:24 in @ELIVTLEY video)
+  return [
+    { id: 'win-s1', label: 'STRIP-1', x: 0.20, y: 0.22, w: 0.60, h: 0.11 },
+    { id: 'win-s2', label: 'STRIP-2', x: 0.20, y: 0.355, w: 0.60, h: 0.105 },
+    { id: 'win-s3', label: 'STRIP-3', x: 0.20, y: 0.485, w: 0.60, h: 0.11 },
+  ];
+}
+
 interface HudStore {
   mode: AppMode;
   aspect: ViewportAspect;
+  renderMode: RenderMode;
   mirrored: boolean;
   frozen: boolean;
   drawerOpen: boolean;
@@ -77,13 +120,19 @@ interface HudStore {
   isRecording: boolean;
   recordDurationSec: number;
 
+  // Draggable / resizable X-ray scanner windows
+  activePreset: WindowPreset;
+  windows: XRayWindow[];
+  activeWindowId: string | null;
+
   // Replay timeline state
   replayPlaying: boolean;
   replayFrameIndex: number;
   replaySpeed: number;
 
-  // Demo mode live animation toggle
+  // Demo mode live animation / jaw open override
   demoAnimatePose: boolean;
+  manualJawOpen: number;
 
   // Persisted lab preferences
   calibration: CalibrationProfile;
@@ -101,6 +150,7 @@ interface HudStore {
   // Actions
   setMode: (mode: AppMode) => void;
   setAspect: (aspect: ViewportAspect) => void;
+  setRenderMode: (rm: RenderMode) => void;
   setMirrored: (mirrored: boolean) => void;
   setFrozen: (frozen: boolean) => void;
   setDrawerOpen: (open: boolean) => void;
@@ -114,10 +164,18 @@ interface HudStore {
   setIsRecording: (rec: boolean) => void;
   setRecordDurationSec: (sec: number) => void;
 
+  applyWindowPreset: (preset: WindowPreset) => void;
+  addWindow: () => void;
+  updateWindow: (id: string, patch: Partial<XRayWindow>) => void;
+  removeWindow: (id: string) => void;
+  clearWindows: () => void;
+  setActiveWindowId: (id: string | null) => void;
+
   setReplayPlaying: (playing: boolean) => void;
   setReplayFrameIndex: (idx: number) => void;
   setReplaySpeed: (speed: number) => void;
   setDemoAnimatePose: (anim: boolean) => void;
+  setManualJawOpen: (val: number) => void;
 
   updateCalibration: (patch: Partial<CalibrationProfile>) => void;
   resetCalibration: () => void;
@@ -140,9 +198,10 @@ export const useHudStore = create<HudStore>()(
     (set) => ({
       mode: 'demo',
       aspect: 'lab',
+      renderMode: 'xray',
       mirrored: false,
       frozen: false,
-      drawerOpen: true,
+      drawerOpen: false, // Clean full-bleed cinematic camera view by default!
       calibrationModalOpen: false,
       selectedDeviceId: null,
       availableDevices: [],
@@ -154,10 +213,15 @@ export const useHudStore = create<HudStore>()(
       isRecording: false,
       recordDurationSec: 0,
 
+      activePreset: 'lower_face',
+      windows: buildWindowPreset('lower_face'),
+      activeWindowId: null,
+
       replayPlaying: true,
       replayFrameIndex: 0,
       replaySpeed: 1,
       demoAnimatePose: false,
+      manualJawOpen: 0,
 
       calibration: { ...DEFAULT_CALIBRATION },
       shader: { ...DEFAULT_SHADER },
@@ -185,6 +249,7 @@ export const useHudStore = create<HudStore>()(
           cameraError: mode === 'live' ? state.cameraError : null,
         })),
       setAspect: (aspect) => set({ aspect }),
+      setRenderMode: (renderMode) => set({ renderMode }),
       setMirrored: (mirrored) => set({ mirrored }),
       setFrozen: (frozen) => set({ frozen }),
       setDrawerOpen: (drawerOpen) => set({ drawerOpen }),
@@ -199,11 +264,52 @@ export const useHudStore = create<HudStore>()(
       setIsRecording: (isRecording) => set({ isRecording }),
       setRecordDurationSec: (recordDurationSec) => set({ recordDurationSec }),
 
+      applyWindowPreset: (preset) =>
+        set({
+          activePreset: preset,
+          windows: buildWindowPreset(preset),
+          activeWindowId: null,
+        }),
+      addWindow: () =>
+        set((state) => {
+          if (state.windows.length >= 6) return state;
+          const offset = (state.windows.length % 3) * 0.05;
+          const win: XRayWindow = {
+            id: `win-${Date.now().toString(36)}`,
+            label: `SCAN-${state.windows.length + 1}`,
+            x: Math.min(0.62, 0.25 + offset),
+            y: Math.min(0.62, 0.25 + offset),
+            w: 0.30,
+            h: 0.22,
+          };
+          return { windows: [...state.windows, win], activeWindowId: win.id };
+        }),
+      updateWindow: (id, patch) =>
+        set((state) => ({
+          windows: state.windows.map((w) => {
+            if (w.id !== id) return w;
+            const nextW = Math.max(0.08, Math.min(0.96, patch.w ?? w.w));
+            const nextH = Math.max(0.06, Math.min(0.92, patch.h ?? w.h));
+            const nextX = Math.max(0.01, Math.min(0.99 - nextW, patch.x ?? w.x));
+            const nextY = Math.max(0.01, Math.min(0.99 - nextH, patch.y ?? w.y));
+            return { ...w, ...patch, x: nextX, y: nextY, w: nextW, h: nextH };
+          }),
+        })),
+      removeWindow: (id) =>
+        set((state) => ({
+          windows: state.windows.filter((w) => w.id !== id),
+          activeWindowId: state.activeWindowId === id ? null : state.activeWindowId,
+        })),
+      clearWindows: () => set({ windows: [], activeWindowId: null }),
+      setActiveWindowId: (activeWindowId) => set({ activeWindowId }),
+
       setReplayPlaying: (replayPlaying) => set({ replayPlaying }),
       setReplayFrameIndex: (replayFrameIndex) =>
         set({ replayFrameIndex: Math.max(0, Math.min(179, replayFrameIndex)) }),
       setReplaySpeed: (replaySpeed) => set({ replaySpeed }),
       setDemoAnimatePose: (demoAnimatePose) => set({ demoAnimatePose }),
+      setManualJawOpen: (manualJawOpen) =>
+        set({ manualJawOpen: Math.max(0, Math.min(1, manualJawOpen)) }),
 
       updateCalibration: (patch) =>
         set((state) => ({ calibration: { ...state.calibration, ...patch } })),
@@ -230,13 +336,14 @@ export const useHudStore = create<HudStore>()(
         set((state) => ({ remoteService: { ...state.remoteService, ...patch } })),
     }),
     {
-      name: 'osteology-hud-prefs-v1',
+      name: 'osteology-hud-prefs-v2',
       partialize: (state) => ({
         calibration: state.calibration,
         shader: state.shader,
         layers: state.layers,
         smoothing: state.smoothing,
         aspect: state.aspect,
+        renderMode: state.renderMode,
       }),
     },
   ),

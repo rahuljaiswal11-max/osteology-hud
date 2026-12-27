@@ -230,6 +230,11 @@ export class FaceTrackerService {
     const estimatedDistanceCm = estimateDistanceCmProxy(ipdNorm, calibration);
     const confidence = computeTrackingConfidence(anchors, smoothedPose, fullFaceBounds);
 
+    // Real-time articulated jaw opening ratio (0 = closed, 1 = wide open)
+    const faceSpan = Math.max(0.05, Math.abs(anchors.chin.y - anchors.nasion.y));
+    const lipGap = Math.max(0, anchors.lowerLip.y - anchors.upperLip.y);
+    const jawOpenRatio = Math.max(0, Math.min(1, (lipGap / faceSpan - 0.015) / 0.19));
+
     const frame: TrackingFrame = {
       timestampMs,
       frameIndex: this.frameCounter,
@@ -246,6 +251,8 @@ export class FaceTrackerService {
       estimatedDistanceCm,
       jitterPx,
       latencyMs: Number((performance.now() - startedPerf).toFixed(2)),
+      jawOpenRatio,
+      hands: [],
     };
 
     this.lastGoodFrame = frame;
@@ -294,6 +301,8 @@ export class FaceTrackerService {
       estimatedDistanceCm: 0,
       jitterPx: 0,
       latencyMs,
+      jawOpenRatio: 0,
+      hands: [],
       occlusionReason: reason,
     };
   }

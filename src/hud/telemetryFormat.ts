@@ -54,6 +54,7 @@ export function exportLogsAsCsv(logs: TelemetryLogEntry[], filename = 'osteology
     'ipd_norm',
     'dist_cm_proxy',
     'jitter_px',
+    'jaw_open',
     'roi_x',
     'roi_y',
     'roi_w',

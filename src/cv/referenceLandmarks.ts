@@ -123,6 +123,7 @@ export function generateReplayDataset(): ReplayDatasetFrame[] {
     let roll = 0;
     let label: string;
     let confidence = 0.94 + Math.sin(i * 0.17) * 0.03;
+    let jawOpenRatio = 0;
     let occlusionReason: string | undefined;
 
     if (i < 35) {
@@ -130,19 +131,19 @@ export function generateReplayDataset(): ReplayDatasetFrame[] {
       yaw = Math.sin(t * 1.4) * 1.8;
       pitch = Math.cos(t * 1.1) * 1.2;
       roll = Math.sin(t * 0.8) * 0.6;
-    } else if (i < 85) {
+    } else if (i < 75) {
       label = 'YAW_SWEEP_LR';
-      const p = (i - 35) / 50;
-      yaw = Math.sin(p * Math.PI * 2) * 20;
+      const p = (i - 35) / 40;
+      yaw = Math.sin(p * Math.PI * 2) * 18;
+      pitch = Math.sin(p * Math.PI) * 3.0;
+      confidence = 0.93 - Math.abs(yaw) * 0.007;
+    } else if (i < 118) {
+      label = 'JAW_ARTICULATION_TEST';
+      const p = (i - 75) / 43;
+      yaw = Math.sin(p * Math.PI) * 4;
       pitch = Math.sin(p * Math.PI) * 3.5;
-      confidence = 0.92 - Math.abs(yaw) * 0.008;
-    } else if (i < 120) {
-      label = 'PITCH_ROLL_CHECK';
-      const p = (i - 85) / 35;
-      pitch = Math.sin(p * Math.PI * 2) * 12;
-      roll = Math.sin(p * Math.PI * 2) * 7;
-      yaw = Math.cos(p * Math.PI) * 5;
-      confidence = 0.90 - Math.abs(pitch) * 0.007;
+      jawOpenRatio = Math.max(0, Math.sin(p * Math.PI)) * 0.78;
+      confidence = 0.95;
     } else if (i < 142) {
       label = 'PLATE_PARTIAL_OCCLUSION';
       yaw = 4.5 + Math.sin(t * 4) * 1.2;
@@ -171,6 +172,7 @@ export function generateReplayDataset(): ReplayDatasetFrame[] {
         tz: Number((Math.sin(t * 0.6) * 0.008).toFixed(4)),
       },
       confidence: Number(Math.max(0.1, Math.min(0.99, confidence)).toFixed(3)),
+      jawOpenRatio: Number(jawOpenRatio.toFixed(3)),
       occlusionReason,
     });
   }
@@ -186,6 +188,7 @@ export function buildSyntheticTrackingFrame(
   confidence = 0.93,
   occlusionReason?: string,
   includePlate = true,
+  jawOpenRatio = 0,
 ): TrackingFrame {
   const landmarks = buildReferenceLandmarks(pose, timestampMs);
   const anchors = extractAnchors(landmarks);
@@ -211,8 +214,10 @@ export function buildSyntheticTrackingFrame(
     fullFaceBounds,
     ipdNorm,
     estimatedDistanceCm,
-    jitterPx: source === 'synthetic_demo' ? 0.34 + Math.abs(Math.sin(timestampMs * 0.002)) * 0.14 : 0.22,
-    latencyMs: source === 'synthetic_demo' ? 4.2 : 6.8,
+    jitterPx: source === 'synthetic_demo' ? 0.28 + Math.abs(Math.sin(timestampMs * 0.002)) * 0.12 : 0.19,
+    latencyMs: source === 'synthetic_demo' ? 3.8 : 6.1,
+    jawOpenRatio,
+    hands: [],
     occlusionReason,
   };
 }

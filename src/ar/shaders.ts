@@ -11,6 +11,16 @@ export interface ThemePalette {
 }
 
 export function getShaderPalette(theme: ShaderConfig['colorTheme']): ThemePalette {
+  if (theme === 'xray_white') {
+    return {
+      primary: new THREE.Color('#f4f7fa'),
+      core: new THREE.Color('#98a4b0'),
+      wire: new THREE.Color('#ffffff'),
+      scan: new THREE.Color('#e2e8f0'),
+      cavity: new THREE.Color('#060709'),
+      suture: new THREE.Color('#eef2f7'),
+    };
+  }
   if (theme === 'ct_bone') {
     return {
       primary: new THREE.Color('#dbe8ee'),

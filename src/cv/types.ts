@@ -2,6 +2,19 @@ export type AppMode = 'live' | 'replay' | 'demo';
 
 export type ViewportAspect = 'lab' | 'portrait' | 'plate';
 
+export type RenderMode = 'xray' | 'mesh3d' | 'hybrid';
+
+export type WindowPreset = 'lower_face' | 'full_face' | 'single' | 'split' | 'strips';
+
+export interface XRayWindow {
+  id: string;
+  label: string;
+  x: number; // normalized [0..1]
+  y: number; // normalized [0..1]
+  w: number; // normalized [0..1]
+  h: number; // normalized [0..1]
+}
+
 export type TrackingStatus =
   | 'initializing'
   | 'tracking'
@@ -17,6 +30,12 @@ export interface Landmark3D {
   x: number; // normalized [0..1] in source frame space
   y: number; // normalized [0..1] in source frame space
   z: number; // relative depth (MediaPipe convention: negative = closer to camera)
+}
+
+export interface HandDetection {
+  handedness: 'Left' | 'Right';
+  landmarks: Landmark3D[]; // 21 MediaPipe hand landmarks
+  score: number;
 }
 
 export interface HeadPose {
@@ -68,6 +87,8 @@ export interface TrackingFrame {
   estimatedDistanceCm: number; // approximate proxy derived from IPD calibration
   jitterPx: number; // instantaneous RMS landmark displacement in px-equiv
   latencyMs: number;
+  jawOpenRatio: number; // 0..1 dynamic mouth/mandible articulation
+  hands: HandDetection[];
   occlusionReason?: string;
 }
 
@@ -77,7 +98,7 @@ export interface CalibrationProfile {
   referenceIpdMm: number;      // user-configurable physical IPD proxy (default 63mm)
   referenceIpdNorm: number;    // measured IPD normalized fraction at calibration distance
   referenceDistanceCm: number; // target distance proxy (default 55cm)
-  scaleMultiplier: number;     // manual fine-tune scale factor for 3D skull alignment
+  scaleMultiplier: number;     // manual fine-tune scale factor for skull alignment
   offsetX: number;             // fine X offset (skull-relative)
   offsetY: number;             // fine Y offset (skull-relative)
   offsetZ: number;             // fine Z depth offset
@@ -102,7 +123,10 @@ export interface ShaderConfig {
   showWireframe: boolean;
   showVolume: boolean;
   showSutures: boolean;
-  colorTheme: 'ice_cyan' | 'ct_bone' | 'lab_amber';
+  colorTheme: 'xray_white' | 'ice_cyan' | 'ct_bone' | 'lab_amber';
+  xrayBrightness: number;   // 0.5..1.6
+  xrayContrast: number;     // 0.8..1.6
+  xrayChromaGlow: number;   // 0..1 subtle radiographic violet/silver optical bloom
 }
 
 export interface HudLayers {
@@ -114,6 +138,7 @@ export interface HudLayers {
   telemetry: boolean;
   plateOverlay: boolean;
   crosshair: boolean;
+  handXray: boolean;
 }
 
 export interface SmoothingConfig {
@@ -139,6 +164,7 @@ export interface TelemetryLogEntry {
   ipd_norm: number;
   dist_cm_proxy: number;
   jitter_px: number;
+  jaw_open: number;
   roi_x: number;
   roi_y: number;
   roi_w: number;
@@ -151,6 +177,7 @@ export interface ReplayDatasetFrame {
   label: string;
   pose: HeadPose;
   confidence: number;
+  jawOpenRatio: number;
   occlusionReason?: string;
 }
 
